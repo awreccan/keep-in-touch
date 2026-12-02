@@ -457,6 +457,8 @@
   .hist-addnote { align-self: flex-start; font-size: 0.75rem; }
   .hist-note-input { width: 100%; margin-top: 0.2rem; padding: 0.35rem 0.45rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 7px; font-size: 0.8125rem; font-family: inherit; resize: vertical; }
   /* Add/Edit & history textareas inherit the field look */
+  label.check-row { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--text); cursor: pointer; }
+  label.check-row input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
   label.fld textarea { width: 100%; margin-top: 0.3rem; padding: 0.6rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 9px; font-size: 1rem; font-family: inherit; resize: vertical; }
   .row2 { display: flex; gap: 0.5rem; }
   .row2 > * { flex: 1; }
@@ -728,7 +730,9 @@
     <label class="fld">Global "remind X days before due"
       <input type="number" id="s_remind" min="0" value="3">
     </label>
-    <div class="hint">Per-person overrides take priority. This lead time drives the in-app "due soon" banner and — when the Google Sheet backend is connected — the daily email digest. To turn on the email, run <code>installDailyReminder()</code> once in the Apps Script editor (see backend/DEPLOY.md).</div>
+    <div class="hint">Per-person overrides take priority. This lead time drives the in-app "due soon" banner and — when the Google Sheet backend is connected — the daily email digest.</div>
+    <label class="check-row"><input type="checkbox" id="s_email"> Email me a daily list of who's due in this project</label>
+    <div class="hint" id="s_email_status"></div>
     <hr style="border:none;border-top:1px solid var(--border);margin:0.9rem 0">
     <div class="hint">Recommended for syncing phone ↔ computer — works in every browser.</div>
     <label class="fld">Google Sheet backend — Web app URL
@@ -810,10 +814,10 @@
 <script>
 "use strict";
 
-const APP_VERSION = "1.42.1";   // kept in sync with the VERSION file by release.sh
+const APP_VERSION = "1.43.0";   // kept in sync with the VERSION file by release.sh
 
 /* =========================================================================
-   Keep In Touch — renderer (v1.42.1: a Sheet load caches the merged list before it moves the synced baseline, so a later load never saves an older cached copy over the project's Sheet tab; a load cut short by a project switch changes nothing)
+   Keep In Touch — renderer (v1.43.0: a per-project "daily reminder email" checkbox in Settings, kept by the Apps Script backend; v1.42.1: a Sheet load caches the merged list before it moves the synced baseline, and a load cut short by a project switch changes nothing)
    ARCHITECTURE: this file is a RENDERER, not a data owner.
    - Each "project" (think: a user / a context) has its own isolated instance,
      selected by the ?project=<name> URL param (default = "default").
@@ -3399,6 +3403,7 @@ document.getElementById("settingsBtn").onclick = () => {
   document.getElementById("s_sheet_url").value = cfg ? cfg.url : "";
   document.getElementById("s_sheet_token").value = cfg && cfg.token ? cfg.token : "";
   updateProjectBar(); openModal("settingsModal");
+  refreshEmailSetting();
 };
 document.getElementById("s_sheet_connect").onclick = async () => {
   const url = document.getElementById("s_sheet_url").value.trim();
@@ -3421,6 +3426,65 @@ document.getElementById("s_remind").onchange = e => {
   save(); render();
 };
 document.getElementById("settingsClose").onclick = () => closeModal("settingsModal");
+
+/* ---------- daily reminder email (one setting per project, kept by the Apps Script backend) ----------
+   The checkbox shows the open project's setting as the backend reports it (GET ?action=reminderSettings)
+   and changes it there (POST ?action=setReminderEmail); the app keeps no copy. The change request's
+   body is deliberately not JSON: a backend older than this setting treats an action it does not know
+   as a save of the project's rows, and a body that is not JSON makes it refuse instead. A reply that
+   arrives after a project switch is ignored (see projectGen). */
+function emailSettingUrl(cfg, action, extra) {
+  const u = new URL(cfg.url);
+  u.searchParams.set("action", action);
+  u.searchParams.set("project", PROJECT);
+  for (const [k, v] of Object.entries(extra || {})) u.searchParams.set(k, v);
+  if (cfg.token) u.searchParams.set("token", cfg.token);
+  return u.toString();
+}
+function showEmailSetting(box, line, setting) {
+  const hour = Number.isInteger(setting.hour) ? setting.hour : 8;
+  box.checked = setting.emailOn; box.disabled = false;
+  line.textContent = setting.emailOn
+    ? "On: one email a day, between " + hour + ":00 and " + (hour + 1) + ":00, lists who is due in this project and in every other project whose box is ticked."
+    : "Off: no email for this project.";
+}
+async function refreshEmailSetting() {
+  const box = document.getElementById("s_email"), line = document.getElementById("s_email_status");
+  const cfg = getSheetCfg();
+  box.checked = false; box.disabled = true;
+  if (!cfg) { line.textContent = "The daily email is sent by a connected Google Sheet backend. Connect one below to use it."; return; }
+  line.textContent = "Checking the email setting…";
+  const gen = projectGen;
+  try {
+    const setting = await fetchSheetJson(emailSettingUrl(cfg, "reminderSettings"), { method: "GET" });
+    if (gen !== projectGen) return;
+    if (typeof setting.emailOn !== "boolean") {
+      line.textContent = "Your Apps Script backend has no email setting yet. Update Code.gs and redeploy it (backend/DEPLOY.md) to use it.";
+      return;
+    }
+    showEmailSetting(box, line, setting);
+  } catch (e) {
+    if (gen === projectGen) line.textContent = "Could not read the email setting: " + e.message;
+  }
+}
+document.getElementById("s_email").onchange = async () => {
+  const box = document.getElementById("s_email"), line = document.getElementById("s_email_status");
+  const cfg = getSheetCfg();
+  if (!cfg) return;
+  const want = box.checked, gen = projectGen;
+  box.disabled = true; line.textContent = want ? "Turning the email on…" : "Turning the email off…";
+  try {
+    const setting = await fetchSheetJson(emailSettingUrl(cfg, "setReminderEmail", { on: want ? "1" : "0" }),
+      { method: "POST", body: "setReminderEmail" });
+    if (gen !== projectGen) return;
+    if (typeof setting.emailOn !== "boolean") throw new Error("the backend did not confirm the change");
+    showEmailSetting(box, line, setting);
+  } catch (e) {
+    if (gen !== projectGen) return;
+    box.checked = !want; box.disabled = false;
+    line.textContent = "Could not change the email setting: " + e.message;
+  }
+};
 // Parse delimited (TSV/CSV) rows — e.g. cells copied from Google Sheets — into
 // a state object. Expects a header row; maps known columns, ignores unknowns.
 function parseDelimited(text) {

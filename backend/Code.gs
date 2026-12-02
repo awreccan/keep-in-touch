@@ -52,6 +52,28 @@ function handle(e, method) {
         .filter(function (n) { return n !== "kit-registry"; });   // hide sync-plumbing tab
       return json({ projects: names });
     }
+    // ?action=reminderStatus → the daily email's on/off setting, the dry-run decision and the
+    // trigger list, read-only. ?action=reminderOff (POST only) turns the email off and removes
+    // its trigger. Both run BEFORE getOrCreateSheet, so neither creates a tab.
+    if (e.parameter && e.parameter.action === "reminderStatus") {
+      return json(reminderStatus());
+    }
+    if (e.parameter && e.parameter.action === "reminderOff") {
+      if (method !== "POST") return json({ error: "reminderOff needs a POST" });
+      uninstallDailyReminder();
+      return json(reminderStatus());
+    }
+    // ?action=reminderSettings&project=NAME → that project's email setting, read-only.
+    // ?action=setReminderEmail&project=NAME&on=1|0 (POST only) → turns the email on or off for that
+    // project; the body is ignored. Both are what the app's Settings panel calls, and both run before
+    // getOrCreateSheet, so neither creates a tab or writes a row.
+    if (e.parameter && e.parameter.action === "reminderSettings") {
+      return json(reminderSettingsFor(e.parameter.project));
+    }
+    if (e.parameter && e.parameter.action === "setReminderEmail") {
+      if (method !== "POST") return json({ error: "setReminderEmail needs a POST" });
+      return json(setReminderEmail(e.parameter.project, e.parameter.on));
+    }
     var project = (e.parameter && e.parameter.project) || "default";
     var sheet = getOrCreateSheet(project);
 
@@ -247,6 +269,21 @@ function json(obj) {
  * its own Script Properties for config). It never calls writeState, so it
  * cannot perturb the autosave round-trip or globalRemindDays.
  *
+ * EACH PROJECT HAS ITS OWN EMAIL SETTING, and the digest covers only the projects
+ * whose setting is on. The app's Settings panel shows the open project's setting and
+ * changes it (GET ?action=reminderSettings, POST ?action=setReminderEmail); the value
+ * is the Script Property "emailReminders:<project>", "on" or "off".
+ * A project with no setting of its own follows the Sheet-wide default, the Script
+ * Property reminderEnabled: on only for an explicit yes ("true", "yes", "on" or "1",
+ * any case), so unset means off. Running installDailyReminder() sets that default to
+ * on; uninstallDailyReminder() or POST ?action=reminderOff turns every project off.
+ * Turning a project on arms the daily trigger; a run that finds no project on deletes
+ * its own trigger, so no trigger stays behind with nothing to send. Check it without
+ * sending anything: run previewDailyReminders(), or GET ?action=reminderStatus.
+ *
+ * A project whose name contains "test" (any case) and has no setting of its own is a
+ * test project and is never part of the digest; neither is the kit-registry tab.
+ *
  * SETUP (once, from the Apps Script editor): run installDailyReminder().
  * Approve the MailApp (send email) consent when prompted, and set/verify the
  * project timezone under File > Project Settings. See backend/DEPLOY.md.
@@ -281,14 +318,141 @@ function gasDaysUntilDue(item, todayStr) {
   return Math.round((nextDueMs - gasDateMidnightMs(todayStr)) / 86400000);
 }
 
+var REMINDER_ON_VALUES = ["true", "yes", "on", "1"];
+var REMINDER_HANDLER = "sendDailyReminders";
+var EMAIL_SETTING_PREFIX = "emailReminders:";   // + project name -> "on" | "off"
+var REGISTRY_TAB = "kit-registry";              // sync plumbing for the app, not a project
+
+// The email is on only for an explicit yes; unset or anything else is off.
+function reminderEnabledFrom(raw) {
+  return REMINDER_ON_VALUES.indexOf(String(raw == null ? "" : raw).trim().toLowerCase()) !== -1;
+}
+
+// Test projects (agent-created tabs such as "testandroidcreate" or "cc-synctest-1781043311")
+// never go into the digest unless the project's own setting turns the email on.
+function isTestProject(name) {
+  return /test/i.test(String(name));
+}
+
+// Whether the digest covers this project, and where that answer comes from: "project" for the
+// project's own setting, "default" for the Sheet-wide default (defaultOn).
+function emailDecisionFor(props, name, defaultOn) {
+  var own = props.getProperty(EMAIL_SETTING_PREFIX + name);
+  if (own === "on" || own === "off") return { on: own === "on", source: "project" };
+  if (isTestProject(name)) return { on: false, source: "default", testProject: true };
+  return { on: defaultOn, source: "default" };
+}
+
+// Arms one daily trigger if none exists; returns true when it created one.
+function ensureReminderTrigger(hour) {
+  var exists = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === REMINDER_HANDLER; });
+  if (!exists) ScriptApp.newTrigger(REMINDER_HANDLER).timeBased().atHour(hour).everyDays(1).create();
+  return !exists;
+}
+
+// The open project's setting, as the app's Settings panel shows it.
+function reminderSettingsFor(project) {
+  var name = String(project || "").trim();
+  if (!name || name === REGISTRY_TAB) return { error: "name the project whose email setting to read" };
+  var cfg = getReminderConfig();
+  var d = emailDecisionFor(PropertiesService.getScriptProperties(), name, cfg.enabled);
+  var trigger = null;   // null when Google's trigger service does not answer; the setting itself is still known
+  try {
+    trigger = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === REMINDER_HANDLER; });
+  } catch (err) { Logger.log("reminderSettings: trigger list unavailable: " + err); }
+  return { project: name, emailOn: d.on, source: d.source, hour: cfg.hour, trigger: trigger };
+}
+
+// Turns the email on (on="1") or off (on="0") for one project. On arms the daily trigger first and
+// saves "on" only once the trigger exists, so a failed call leaves the setting as it was. Off saves
+// "off" first; a trigger left behind with no project on removes itself on its next run.
+function setReminderEmail(project, on) {
+  var name = String(project || "").trim();
+  if (!name || name === REGISTRY_TAB) return { error: "name the project whose email setting to change" };
+  if (on !== "1" && on !== "0") return { error: "on must be 1 or 0" };
+  var props = PropertiesService.getScriptProperties();
+  if (on === "1") {
+    ensureReminderTrigger(getReminderConfig().hour);
+    props.setProperty(EMAIL_SETTING_PREFIX + name, "on");
+  } else {
+    props.setProperty(EMAIL_SETTING_PREFIX + name, "off");
+    try {
+      if (!planDailyReminders().enabled) removeReminderTriggers();
+    } catch (err) { Logger.log("setReminderEmail: trigger not removed now (it removes itself on its next run): " + err); }
+  }
+  return reminderSettingsFor(name);
+}
+
 function getReminderConfig() {
   var props = PropertiesService.getScriptProperties();
   var hour = parseInt(props.getProperty("reminderHour"), 10);
   if (isNaN(hour) || hour < 0 || hour > 23) hour = 8;
   var recipient = (props.getProperty("reminderRecipient") || "").trim();
   if (!recipient) recipient = Session.getEffectiveUser().getEmail();
-  var enabledProp = props.getProperty("reminderEnabled");
-  return { enabled: enabledProp !== "false", hour: hour, recipient: recipient };
+  var raw = props.getProperty("reminderEnabled");
+  return { enabled: reminderEnabledFrom(raw), enabledRaw: raw, hour: hour, recipient: recipient };
+}
+
+// Deletes every sendDailyReminders trigger in this project; returns how many it deleted.
+function removeReminderTriggers() {
+  var n = 0;
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === REMINDER_HANDLER) { ScriptApp.deleteTrigger(t); n++; }
+  });
+  return n;
+}
+
+// The digest decision, computed without sending anything. sendDailyReminders,
+// previewDailyReminders and ?action=reminderStatus all use it.
+// plan.enabled is true when at least one project's email is on; plan.total counts the people due in
+// those projects only. Each projects row gives the project's setting and its due count.
+function planDailyReminders() {
+  var cfg = getReminderConfig();
+  var props = PropertiesService.getScriptProperties();
+  var todayStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  var plan = { enabled: false, defaultOn: cfg.enabled, enabledRaw: cfg.enabledRaw, recipient: cfg.recipient,
+    hour: cfg.hour, today: todayStr, projects: [], sections: [], total: 0, wouldSend: false, reason: "" };
+  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sheet) {
+    var name = sheet.getName();
+    if (name === REGISTRY_TAB) return;
+    var email = emailDecisionFor(props, name, cfg.enabled);
+    if (email.testProject) { plan.projects.push({ name: name, skipped: "test project" }); return; }
+    var row = { name: name, email: email.on ? "on" : "off", emailSource: email.source };
+    plan.projects.push(row);
+    if (email.on) plan.enabled = true;
+    try {
+      var due = collectDueForProject(readState(sheet, name));
+      var n = due.overdue.length + due.dueSoon.length + due.neverMet.length;
+      row.due = n;
+      if (email.on && n > 0) { plan.sections.push({ project: name, due: due }); plan.total += n; }
+    } catch (err) {
+      row.skipped = "unreadable: " + err;
+    }
+  });
+  if (!plan.enabled) plan.reason = "email is off for every project (Sheet-wide default reminderEnabled=" +
+    JSON.stringify(cfg.enabledRaw) + ")";
+  else if (plan.total === 0) plan.reason = "email is on for some projects, but nobody in them is due";
+  else { plan.wouldSend = true; plan.reason = "email is on; " + plan.total + " people are due"; }
+  return plan;
+}
+
+// Dry run, runnable from the editor: logs and returns the decision, sends nothing, deletes nothing.
+function previewDailyReminders() {
+  var plan = planDailyReminders();
+  Logger.log("Dry run: wouldSend=" + plan.wouldSend + " — " + plan.reason + " — projects: " +
+    JSON.stringify(plan.projects));
+  return plan;
+}
+
+// Read-only status for ?action=reminderStatus: the setting, the decision and the triggers.
+// Project names and counts only — it names no person.
+function reminderStatus() {
+  var plan = planDailyReminders();
+  return {
+    enabled: plan.enabled, defaultOn: plan.defaultOn, reminderEnabled: plan.enabledRaw, wouldSend: plan.wouldSend,
+    reason: plan.reason, hour: plan.hour, today: plan.today, total: plan.total, projects: plan.projects,
+    triggers: ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); })
+  };
 }
 
 // Group an item set (a readState result) into overdue / dueSoon / neverMet.
@@ -312,48 +476,56 @@ function collectDueForProject(state) {
   return { overdue: overdue, dueSoon: dueSoon, neverMet: neverMet };
 }
 
-// One-time installer (idempotent). Run from the editor.
+// Sets the Sheet-wide default to ON (running the installer is the opt-in), so every project
+// without a setting of its own is emailed, and arms one daily trigger. Idempotent. Run from the editor.
 function installDailyReminder() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === "sendDailyReminders") ScriptApp.deleteTrigger(t);
-  });
+  removeReminderTriggers();
   var cfg = getReminderConfig();
-  ScriptApp.newTrigger("sendDailyReminders").timeBased().atHour(cfg.hour).everyDays(1).create();
-  var props = PropertiesService.getScriptProperties();
-  if (props.getProperty("reminderEnabled") == null) props.setProperty("reminderEnabled", "true");
+  ScriptApp.newTrigger(REMINDER_HANDLER).timeBased().atHour(cfg.hour).everyDays(1).create();
+  PropertiesService.getScriptProperties().setProperty("reminderEnabled", "true");
   Logger.log("Daily reminder installed: recipient=" + cfg.recipient + " hour=" + cfg.hour);
 }
 
+// Re-creates the daily trigger at reminderHour, because a trigger's hour can't be edited in place.
+// Changes no setting, and arms no trigger while every project is off. Run from the editor after
+// changing reminderHour.
+function rescheduleDailyReminder() {
+  removeReminderTriggers();
+  if (planDailyReminders().enabled) ensureReminderTrigger(getReminderConfig().hour);
+  Logger.log("Daily reminder trigger re-created at hour " + getReminderConfig().hour + " if any project is on.");
+}
+
+// Turns the email OFF for every project, own settings included, sets the Sheet-wide default to off
+// and removes the trigger. Also reached by POST ?action=reminderOff.
 function uninstallDailyReminder() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === "sendDailyReminders") ScriptApp.deleteTrigger(t);
+  var n = removeReminderTriggers();
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty("reminderEnabled", "false");
+  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sheet) {
+    var name = sheet.getName();
+    if (name !== REGISTRY_TAB) props.setProperty(EMAIL_SETTING_PREFIX + name, "off");
   });
-  Logger.log("Daily reminder uninstalled.");
+  Logger.log("Daily reminder uninstalled: email off for every project, " + n + " trigger(s) removed.");
 }
 
 // Trigger handler — also runnable manually from the editor for testing.
 function sendDailyReminders() {
-  var cfg = getReminderConfig();
-  if (!cfg.enabled) { Logger.log("Reminders disabled; skipping."); return; }
-  var todayStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
-  var sections = [];   // [{project, overdue, dueSoon, neverMet}]
-  var total = 0;
-  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sheet) {
-    if (sheet.getName() === "kit-registry") return;   // sync-plumbing tab, not a real project
-    try {
-      var state = readState(sheet, sheet.getName());
-      var due = collectDueForProject(state);
-      var n = due.overdue.length + due.dueSoon.length + due.neverMet.length;
-      if (n > 0) { sections.push({ project: sheet.getName(), due: due }); total += n; }
-    } catch (err) { Logger.log("Tab '" + sheet.getName() + "' skipped: " + err); }
-  });
-  if (total === 0) { Logger.log("Nothing due; no email sent."); return; }
-  if (MailApp.getRemainingDailyQuota() <= 0) { Logger.log("Mail quota exhausted; skipping."); return; }
-  var digest = buildDigest(sections, todayStr, total);
+  var plan = planDailyReminders();
+  if (!plan.enabled) {
+    // No project is on, so nothing will be sent until one is turned on (which re-arms the
+    // trigger); the trigger removes itself.
+    var n = removeReminderTriggers();
+    Logger.log("No email: " + plan.reason + "; removed " + n + " trigger(s).");
+    return plan;
+  }
+  if (!plan.wouldSend) { Logger.log("No email: " + plan.reason + "."); return plan; }
+  if (MailApp.getRemainingDailyQuota() <= 0) { Logger.log("Mail quota exhausted; skipping."); return plan; }
+  var digest = buildDigest(plan.sections, plan.today, plan.total);
   try {
-    MailApp.sendEmail({ to: cfg.recipient, subject: digest.subject, body: digest.body, htmlBody: digest.htmlBody });
-    Logger.log("Sent digest to " + cfg.recipient + " (" + total + " people).");
+    MailApp.sendEmail({ to: plan.recipient, subject: digest.subject, body: digest.body, htmlBody: digest.htmlBody });
+    Logger.log("Sent digest to " + plan.recipient + " (" + plan.total + " people).");
   } catch (err) { Logger.log("sendEmail failed (check MailApp consent): " + err); }
+  return plan;
 }
 
 function buildDigest(sections, todayStr, total) {

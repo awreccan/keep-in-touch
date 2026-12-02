@@ -4,12 +4,11 @@ This is the only part I can't do for you: it runs under **your** Google account.
 
 ---
 
-## ⚡ ALREADY DEPLOYED? Re-deploy to turn the daily email back on (~2 min, 4 clicks)
+## ⚡ ALREADY DEPLOYED? Re-deploy to get the current backend (~2 min, 4 clicks)
 
-> **Why:** the current `Code.gs` fixes a bug that broke the daily-reminder email for
-> anyone with logged meetings (it threw and silently skipped your tabs). Your live app
-> already works without this — it's **only** the email digest that needs the redeploy.
-> Your Sheet, your data, and the Web-app URL are all unchanged by this.
+> **Why:** the current `Code.gs` keeps one daily-email setting per project, which the app's
+> Settings panel shows and changes. Your Sheet, your data, and the Web-app URL are all
+> unchanged by a redeploy.
 
 **Fastest path — one command (clasp):** if you have the Apps Script **Script ID**
 (script editor → ⚙ Project Settings → "Script ID"), just run:
@@ -21,16 +20,16 @@ bash backend/deploy-via-clasp.sh <SCRIPT_ID>
 It pushes the current `Code.gs` and updates your existing web-app deployment **in place**
 (same `/exec` URL). `clasp` is already installed + authenticated on this machine. The
 `.clasp.json` it writes (holding your Script ID) is gitignored — it never leaves your disk.
-Then do step 4 below once (the email trigger). — *Prefer this; the 4-click flow is the manual fallback.*
+— *Prefer this; the 4-click flow is the manual fallback.*
 
 **Manual fallback (4 clicks):**
 
 1. Open your Sheet → **Extensions → Apps Script**.
 2. Select-all in the editor, delete, and paste the entire current `Code.gs` (next to this file).
 3. **Deploy → Manage deployments → ✏️ (edit) → Version: *New version* → Deploy.** (URL stays the same.)
-4. Run the **`installDailyReminder`** function once (Run menu / function dropdown) and approve the email permission.
+4. For the daily email, open each project you want emailed in the app and tick **Settings → "Email me a daily list of who's due in this project"**.
 
-Done — you'll get the morning digest again. (First set your timezone if you never have: **Project Settings → Time zone**.) Everything below is the full first-time setup, for reference.
+Done. (First set your timezone if you never have: **Project Settings → Time zone**.) Everything below is the full first-time setup, for reference.
 
 ---
 
@@ -67,24 +66,30 @@ Done — you'll get the morning digest again. (First set your timezone if you ne
    - The app pulls from the Sheet and from then on autosaves every change back to it.
 
 ## Daily email reminders (optional)
-Get a once-a-day email listing who's due or overdue — across **all** your project tabs — even when every device is closed. This runs server-side on Google's schedule; no Web Push, works on iPhone/Android/desktop alike.
+Get a once-a-day email listing who's due or overdue in the projects you choose, even when every device is closed. It runs server-side on Google's schedule; no Web Push, works on iPhone/Android/desktop alike.
 
 1. **Set the timezone first.** In the script editor: **File → Project Settings → Time zone** → set it to yours. (The pasted-in script has no committed timezone, so it defaults to the project creator's locale; the daily send hour and "due today" math use this.)
-2. **Install the trigger.** In the editor's **Run** menu (or the function dropdown), select **`installDailyReminder`** and Run. Approve the **send email** (MailApp) permission when prompted — if you decline, no emails are sent and an error is logged.
-3. That's it — you'll get a digest each morning (default **8 AM**) at your Google account's email.
+2. **Tick the box in each project you want emailed.** In the app, open the project, then **Settings → "Email me a daily list of who's due in this project"**. The first project you tick arms the daily trigger. The email needs the **send email** (MailApp) permission that the web app asks for when you deploy it.
+3. That's it — you'll get one digest each morning (default between **8 and 9 AM**) at your Google account's email, covering every project whose box is ticked.
+
+**Each project has its own setting.** The checkbox reads and changes the project's own setting, which the backend keeps as the Script Property `emailReminders:<project>` (`on` or `off`), so every device shows the same value. A project you have never set follows the Sheet-wide default, the Script Property `reminderEnabled`: on only for an explicit yes (`true`, `yes`, `on` or `1`, any case), so unset means off. Running **`installDailyReminder`** in the editor sets that default to on, so every project without a setting of its own is emailed, and arms the trigger. A daily run that finds no project on deletes its own trigger, and ticking a box arms it again.
 
 **Tuning (optional), via Project Settings → Script Properties:**
-- `reminderHour` — 0–23, default `8`. **Re-run `installDailyReminder` after changing** (a time trigger's schedule can't be edited in place).
+- `reminderHour` — 0–23, default `8`. After changing it, run **`rescheduleDailyReminder`** in the editor (a time trigger's hour can't be edited in place); it changes no setting.
 - `reminderRecipient` — send to a different address (default: your own).
-- `reminderEnabled` — set to `false` to pause without removing the trigger.
+- `reminderEnabled` — the Sheet-wide default described above.
 
-**Stop entirely:** run **`uninstallDailyReminder`** once.
+**Test projects:** a project whose tab name contains `test` (any case), such as `testandroidcreate`, and that has no setting of its own is left out of the digest, and so is the `kit-registry` tab. Ticking such a project's box includes it.
 
-**Notes:** the email is self-to-self — if it lands in Promotions/Spam, add a filter or mark it Important. The reminder path only *reads* your Sheet; it never writes, so it can't disturb your data. The "remind X days before due" lead time (Settings in the app) controls what counts as "due soon" in the email, exactly like the in-app banner.
+**Stop entirely:** run **`uninstallDailyReminder`** once, or send a POST to `<Web app URL>?action=reminderOff`. Either turns the email off for every project, each project's own setting included, sets `reminderEnabled` to `false` and removes the trigger.
+
+**Check it without sending anything:** run **`previewDailyReminders`** in the editor and read the log, or open `<Web app URL>?action=reminderStatus` in a browser. Both show each project's setting and whether it is the project's own or the default, whether the next run would send, which projects it would cover and skip, and the trigger list. `<Web app URL>?action=reminderSettings&project=<name>` shows one project's setting; the app's Settings panel uses it. None of these sends anything or changes anything.
+
+**Notes:** the email is self-to-self — if it lands in Promotions/Spam, add a filter or mark it Important. The reminder path never writes your Sheet's rows: changing a project's setting writes only its Script Property. The "remind X days before due" lead time (Settings in the app) controls what counts as "due soon" in the email, exactly like the in-app banner.
 
 ## Updating the script later
 - Edit the code, then **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**. The URL stays the same.
-- If you added/changed reminder code, also re-run `installDailyReminder` once.
+- A change to the reminder code needs no extra step: the daily trigger runs the saved script, and every project keeps its email setting. Do not re-run `installDailyReminder` for an update, because it turns the email on for every project that has no setting of its own.
 
 > **Backend update (recommended):** paste the latest `Code.gs` and redeploy a new version (see the ⚡ quickstart at the top). The current script: (a) coerces meeting-history entries to plain `YYYY-MM-DD` on read/write (defensive against the `[object Object]` and "Thu Apr 30 2026 … (Pacific Daylight Time)" corruption classes — the app also guards these client-side); (b) adds `?action=projects` so a freshly-connected device can list the Sheet's existing project tabs; and (c) **fixes the daily-reminder email**, which previously threw on any contact with logged history and silently dropped that whole tab from the digest. Existing data and the URL are unaffected.
 

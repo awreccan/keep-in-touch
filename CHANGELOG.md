@@ -2,6 +2,18 @@
 
 All notable changes to Keep In Touch. Versions are git tags in this repo; each is frozen under `releases/vN/`.
 
+## v1.43.0 — 2026-12-02
+
+**Each project has its own daily reminder email setting, which a checkbox in the app's Settings panel shows and changes. The email is off until someone turns it on.**
+
+- The Settings panel has the checkbox "Email me a daily list of who's due in this project", with a status line under it. Without a connected Sheet, or with an Apps Script backend older than this release, the checkbox is disabled and the status line says why.
+- The Apps Script backend keeps the setting as the Script Property `emailReminders:<project>` (`on` or `off`). GET `?action=reminderSettings&project=<name>` reads it, and POST `?action=setReminderEmail&project=<name>&on=1` (or `on=0`) changes it. The change request's body is not JSON, so a backend too old to know the action refuses the request instead of saving it over the project's rows.
+- The daily email lists only the projects whose setting is on. A project with no setting of its own follows the Sheet-wide Script Property `reminderEnabled`, which is off unless it holds `true`, `yes`, `on` or `1`; `installDailyReminder` sets it to `true`. A project whose name contains "test" stays out of the email unless its own box is ticked.
+- Turning a project on creates the daily trigger, and a daily run that finds every project off removes it. `rescheduleDailyReminder` moves the trigger to another hour without changing any setting. `uninstallDailyReminder`, or POST `?action=reminderOff`, turns the email off for every project.
+- `previewDailyReminders` in the Apps Script editor, and the read-only GET `?action=reminderStatus`, show what the next daily run would send, without sending it.
+- Updating `backend/Code.gs` needs only a redeploy at the same Web app URL, with no re-run of `installDailyReminder`; the section "Daily email reminders" of `backend/DEPLOY.md` has the steps.
+- The service-worker cache name is `kit-shell-1.43.0`, so installed copies fetch the new page.
+
 ## v1.42.1 — 2026-12-02
 
 **Loading a project from the Google Sheet never saves this browser's older copy of the project over the project's Sheet tab, and never writes one project's people into another project's tab.**
