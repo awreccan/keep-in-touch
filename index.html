@@ -810,10 +810,10 @@
 <script>
 "use strict";
 
-const APP_VERSION = "1.42.0";   // kept in sync with the VERSION file by release.sh
+const APP_VERSION = "1.42.1";   // kept in sync with the VERSION file by release.sh
 
 /* =========================================================================
-   Keep In Touch — renderer (v1.42.0: sync phone/email (#1), talking points (#5), key dates (#6) and tier label (#9) through the Sheet — 17-col backend schema; one-time device-local→synced migration on load)
+   Keep In Touch — renderer (v1.42.1: a Sheet load caches the merged list before it moves the synced baseline, so a later load never saves an older cached copy over the project's Sheet tab; a load cut short by a project switch changes nothing)
    ARCHITECTURE: this file is a RENDERER, not a data owner.
    - Each "project" (think: a user / a context) has its own isolated instance,
      selected by the ?project=<name> URL param (default = "default").
@@ -849,10 +849,17 @@ const IDB_DB = "keepInTouch";
 const IDB_STORE = "handles";
 
 let PROJECT, LS_KEY, SHEET_CFG_KEY;
+// projectGen counts project switches. A load that waited on the network or on disk compares the
+// count it started with against the current one before it touches PROJECT, state, the offline
+// cache or the synced baseline, because a switch made during the wait hands all four to another
+// project: applying the late reply would write this project's rows into that one and save them
+// to its Sheet tab.
+let projectGen = 0;
 function setProjectContext(name) {
   PROJECT = normProject(name);
   LS_KEY = "keepInTouch.project." + PROJECT;       // namespaced per project
   SHEET_CFG_KEY = "keepInTouch.sheet." + PROJECT;   // config, not user data
+  projectGen++;
 }
 /* macOS `open` strips ?query from file:// URLs before the browser sees them
    (verified: http:// and AppleScript `open location` keep it; `open -a` does
@@ -1257,7 +1264,9 @@ async function fetchSheetJson(url, opts) {
   if (data && data.error) throw new Error(data.error);   // backend {error:"unauthorized"} etc.
   return data;
 }
-async function loadFromSheet(cfg) {
+// Returns false, having changed nothing, when the person switched projects while this load
+// waited (see projectGen); the load of the project switched to applies its own reply.
+async function loadFromSheet(cfg, gen = projectGen) {
   // Serialize against an in-flight POST (round-5 concurrency fix): if a save is
   // mid-flight, a GET issued now could resolve with the PRE-save remote and then
   // rebaseline dirtyIds/synced against stale data — silently reverting the just-saved
@@ -1265,7 +1274,9 @@ async function loadFromSheet(cfg) {
   // pending POST first guarantees the GET reflects it. Swallow its error (the POST's
   // own catch handles failure + marks unsynced); we only need it to have settled.
   if (sheetSavePromise) { try { await sheetSavePromise; } catch (e) {} }
+  if (gen !== projectGen) return false;
   const data = await fetchSheetJson(sheetEndpoint(cfg), { method: "GET" });
+  if (gen !== projectGen) return false;
   const remote = mergeState(data);
   // UNION the remote into whatever is already loaded (the local cache, loaded by
   // loadProjectData first) instead of hard-replacing — so a transient empty/sparse
@@ -1285,11 +1296,18 @@ async function loadFromSheet(cfg) {
   const dirtyIds = dirtyScalarIds();
   state = unionStates(state, remote, { preferRemoteScalars: true, dirtyIds });
   source = "sheet";
+  // Cache the merged list before the baseline below moves to the Sheet's rows. The next load
+  // starts from this cache, and dirtyScalarIds() reads every difference between the cache and
+  // the baseline as an edit made here and not yet saved. A cache left holding this device's
+  // older copy would make the next load of this project (a switch back, or a page reload)
+  // push that older copy over the Sheet tab.
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
   // Record what the Sheet now holds as the synced scalar baseline, so a FUTURE
   // failed POST can be detected precisely (local-vs-baseline diff). Safe to refresh
   // every load: a still-dirty id's local scalars differ from this remote baseline,
   // so it stays detected as dirty until its POST finally succeeds.
   setSynced(PROJECT, scalarsSnapshot(remote));
+  return true;
 }
 let sheetSaveTimer = null;
 let sheetSavePromise = null;   // in-flight POST, so loadFromSheet can serialize against it
@@ -1566,14 +1584,18 @@ function unionStates(local, remote, opts) {
   return out;
 }
 
-async function loadFromFile(handle) {
+// Returns false, having changed nothing, when the person switched projects while the file
+// was read (see projectGen).
+async function loadFromFile(handle, gen = projectGen) {
   const file = await handle.getFile();
   const text = (await file.text()).trim();
+  if (gen !== projectGen) return false;
   state = text ? mergeState(text) : structuredClone(DEFAULT_STATE);
   fileHandle = handle; source = "file";
   // Mirror into localStorage so a future load where the file grant has lapsed
   // shows real last-known data instead of a blank screen.
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
+  return true;
 }
 
 function loadFromLocal() {
@@ -1686,7 +1708,7 @@ async function connectProjectFile() {
     // The readwrite upgrade happens lazily on the first save (also a gesture),
     // so connecting a file asks for at most the one picker interaction.
     showLoader("Opening project file…");
-    await loadFromFile(handle);
+    if (!(await loadFromFile(handle))) return;   // the person switched projects while it was read
     fileHandle = handle; pendingHandle = null;
     await idbSet("file." + PROJECT, handle);   // remember for next launch
     render(); updateProjectBar();
@@ -1701,8 +1723,12 @@ async function connectProjectFile() {
    canPrompt=true means we're inside a user gesture (e.g. a project-switch
    click), so we may show the browser's file-permission dialog when that is
    the ONLY way to surface data. canPrompt=false (cold page load) never
-   prompts — it shows the mirrored last-known data and arms a gentle reconnect. */
+   prompts — it shows the mirrored last-known data and arms a gentle reconnect.
+   Returns false when the person switched projects while this load waited (see projectGen);
+   the load then leaves the screen, the state and the stored data to the newer project's load,
+   and the caller must skip its own post-load steps. */
 async function loadProjectData({ canPrompt }) {
+  const gen = projectGen;
   const sheetCfg = getSheetCfg();
   if (sheetCfg) {
     loadFromLocal();   // instant cached paint (sets source="local" + fills state from cache)
@@ -1711,7 +1737,8 @@ async function loadProjectData({ canPrompt }) {
     sheetSyncError = null;
     healedCorruptionOnLoad = false;
     try {
-      await loadFromSheet(sheetCfg);   // unions remote into the cache; sets source="sheet"
+      // unions remote into the cache; sets source="sheet"
+      if (!(await loadFromSheet(sheetCfg, gen))) return false;
       // One-time migration of legacy device-local fields (#1/#5/#6/#9) onto the synced
       // item, for data saved before the 2026-06-09 sync upgrade. Runs AFTER loadFromSheet
       // so remote stays authoritative (only fills fields the Sheet lacks); if it changed
@@ -1728,6 +1755,7 @@ async function loadProjectData({ canPrompt }) {
       // the only automatic retry on a cold open. (v1.26)
       else if (hasUnsyncedEdits()) { console.log("Pushing unsynced scalar edit on load."); flushSheetSave(sheetCfg, PROJECT); }
     } catch (e) {
+      if (gen !== projectGen) return false;   // a failed load of a project no longer in view
       console.error("sheet load failed, using local cache", e);
       // Keep the device Sheet-BOUND (source="sheet") so saves still POST and we
       // don't silently demote to local-only. Surface the failure in the bar.
@@ -1735,18 +1763,21 @@ async function loadProjectData({ canPrompt }) {
       sheetSyncError = /unauthorized/i.test(e.message) ? "auth" : "sync";
     }
     discoverSheetProjects(sheetCfg).catch(() => {});   // keep cross-device project list in sync (non-blocking)
-    return;
+    return true;
   }
   if (supportsFS) {
     let handle = null;
     try { handle = await idbGet("file." + PROJECT); } catch (e) {}
+    if (gen !== projectGen) return false;
     if (handle) {
       // A stored handle whose READ grant survived loads silently and picks up
       // any external edits — zero prompts. (readwrite is upgraded lazily on the
       // first save, itself a gesture.)
       if (await hasPermission(handle, false)) {
-        await loadFromFile(handle); fileHandle = handle; return;
+        if (!(await loadFromFile(handle, gen))) return false;
+        fileHandle = handle; return true;
       }
+      if (gen !== projectGen) return false;
       // Grant lapsed. Show the mirror immediately so the user never sees blank.
       loadFromLocal();
       const mirrorEmpty = !Object.keys(state.items).length;
@@ -1756,17 +1787,20 @@ async function loadProjectData({ canPrompt }) {
         // no separate manual "Reconnect" press).
         try {
           if (await verifyPermission(handle, false)) {
-            await loadFromFile(handle); fileHandle = handle; return;
+            if (!(await loadFromFile(handle, gen))) return false;
+            fileHandle = handle; return true;
           }
         } catch (e) { console.error("permission upgrade failed", e); }
+        if (gen !== projectGen) return false;
       }
       // Either no gesture, or the mirror already has data: keep showing the
       // mirror and let the next interaction silently refresh from the file.
       pendingHandle = handle; armReconnectOnGesture();
-      return;
+      return true;
     }
   }
   loadFromLocal();
+  return true;
 }
 
 /* Switch projects WITHOUT a page reload. Called from the project-switcher
@@ -1805,12 +1839,14 @@ async function switchProjectInPlace(name) {
   history.replaceState(null, "", u.toString());
   closeModal("projectModal");
   showLoader("Loading " + PROJECT + "…");
+  const gen = projectGen;
   try {
-    await loadProjectData({ canPrompt: true });
+    // false: the person switched again while this project loaded; that newer switch draws the screen
+    if (!(await loadProjectData({ canPrompt: true }))) return;
     if (clearExpiredSnoozes()) save();   // wake people whose snooze elapsed
     syncModeButtons();
     render(); updateProjectBar();
-  } finally { hideLoader(); }
+  } finally { if (gen === projectGen) hideLoader(); }
 }
 
 function syncModeButtons() {
@@ -1867,9 +1903,12 @@ function finishOnboarding() {
 async function connectSheet(url, token) {
   const cfg = { url, token: token || null };
   showLoader("Connecting to Google Sheet…");
+  const gen = projectGen;
   // Fetch the remote WITHOUT clobbering the in-memory state. fetchSheetJson
   // surfaces a clear error if the URL redirects to login/error HTML.
   const data = await fetchSheetJson(sheetEndpoint(cfg), { method: "GET" });
+  // This reply is the tab of the project that was open when Connect was pressed (see projectGen).
+  if (gen !== projectGen) throw new Error("the project changed while connecting. Press Connect again.");
   state = unionStates(state, mergeState(data));           // local data preserved + pushed up
   source = "sheet";
   setSheetCfg(cfg);
@@ -1944,8 +1983,11 @@ async function init() {
     u.searchParams.set("project", PROJECT);
     try { history.replaceState(null, "", u.toString()); } catch (e) {}
   }
+  const gen = projectGen;
   try {
-    await loadProjectData({ canPrompt: false });   // cold load: never prompt
+    // cold load: never prompt. false: the person switched projects before this first load
+    // finished, and that switch draws the screen.
+    if (!(await loadProjectData({ canPrompt: false }))) return;
     if (clearExpiredSnoozes()) save();   // wake people whose snooze elapsed
     syncModeButtons();
     render(); updateProjectBar();
@@ -1953,7 +1995,7 @@ async function init() {
     if (shouldOnboard()) openOnboarding();
     else if (shouldOpenPickerOnStart()) { renderProjList(); openModal("projectModal"); }
   } finally {
-    hideLoader();
+    if (gen === projectGen) hideLoader();
   }
 }
 
@@ -1980,15 +2022,17 @@ let reconnectArmed = false;
 async function reconnectFromPending() {
   if (!pendingHandle) return;
   const handle = pendingHandle;
+  const gen = projectGen;   // the tap that fired this may also be the click that switches projects
   try {
     if (await verifyPermission(handle, false)) {   // gesture present → may prompt
+      if (gen !== projectGen) return;
       showLoader("Reconnecting project file…");
-      await loadFromFile(handle);
+      if (!(await loadFromFile(handle, gen))) return;
       fileHandle = handle; pendingHandle = null;
       render(); updateProjectBar();
     }
   } catch (e) { console.error("reconnect failed", e); }
-  finally { hideLoader(); }
+  finally { if (gen === projectGen) hideLoader(); }
 }
 function armReconnectOnGesture() {
   if (reconnectArmed || !pendingHandle) return;
@@ -3669,7 +3713,7 @@ async function retryPendingSheetSave() {
   const cfg = getSheetCfg();
   if (!cfg) return;
   retrying = true;
-  try { await loadProjectData({ canPrompt: false }); render(); updateProjectBar(); }
+  try { if (await loadProjectData({ canPrompt: false })) { render(); updateProjectBar(); } }
   catch (e) { console.error("retry reload failed", e); }
   finally { retrying = false; }
 }

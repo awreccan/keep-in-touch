@@ -2,6 +2,14 @@
 
 All notable changes to Keep In Touch. Versions are git tags in this repo; each is frozen under `releases/vN/`.
 
+## v1.42.1 — 2026-12-02
+
+**Loading a project from the Google Sheet never saves this browser's older copy of the project over the project's Sheet tab, and never writes one project's people into another project's tab.**
+
+- A Sheet load moved the synced baseline (`keepInTouch.synced.<project>`) to the Sheet's rows but left the browser's cached copy (`keepInTouch.project.<project>`) unchanged. The next load of that project, a switch back or a page reload, counted every difference as an edit made on this browser and not yet saved, and saved the older copy over the tab. A load now writes the merged list to the cached copy before it moves the baseline.
+- A load still waiting for its Sheet reply when the person switched projects applied the reply to the project switched to, and the app saved the mixed list to that project's tab. Each load now records the project-switch count it started with, and a load whose count is out of date changes nothing.
+- The service-worker cache name is `kit-shell-1.42.1`, so installed copies fetch the new page.
+
 ## v1.42.0 — 2026-06-09
 
 **Four more fields now sync across devices.** Phone/email (#1), talking points (#5), key
