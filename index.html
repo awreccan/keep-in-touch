@@ -15,147 +15,193 @@
 <meta name="apple-mobile-web-app-title" content="Keep In Touch">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <style>
+  /* Look: warm paper and ink. A serif face for names and headings, a system sans for everything
+     else; one filled action per card (✔ Met today), the rest quiet; status carried by a stripe,
+     a dot and AA-contrast text. Light and dark are separate palettes, not an inversion. */
   :root {
-    --bg: #f7f6f4;            /* warm-neutral, one step off cool-gray */
+    color-scheme: light;
+    --bg: #f8f6f1;            /* ivory paper */
     --surface: #ffffff;
-    --surface-2: #eef0ee;
-    --border: #e2e0db;
-    --text: #1b2330;
-    --text-dim: #6b7280;      /* true-neutral; 4.83 on white = AA */
-    --accent: #2f6df0;
+    --surface-2: #f1eee7;
+    --border: #e4dfd4;
+    --border-strong: #cfc8b9;
+    --card-border: #ebe6dc;
+    --text: #1d1c19;
+    --text-dim: #5f5d56;      /* 5.9:1 on white, 5.2:1 on surface-2 */
+    --accent: #2b57c4;        /* ink blue: 6.4:1 on white, 5.9:1 on the page */
     --accent-fg: #ffffff;
-    --overdue: #d1453c;       /* stripe / dot / banner-border / timeline hue */
-    --due-soon: #b9740f;
-    --on-track: #2a8f5a;
-    --overdue-text: #b3322a;  /* pill text only — AA on the tint */
-    --due-soon-text: #8a5207;
-    --on-track-text: #1a6e42;
-    --shadow: 0 1px 2px rgba(20,30,50,.04);          /* flattened, single layer */
-    --shadow-pop: 0 6px 20px rgba(20,30,50,.10);     /* floating elements only */
-    --radius: 12px;
-    --radius-sm: 8px;
-    --radius-lg: 16px;
+    --overdue: #c9483b;       /* stripe / dot / banner-border / timeline hue */
+    --due-soon: #b97710;
+    --on-track: #3b8a58;
+    --overdue-text: #a3352a;  /* pill text only: AA on the tint */
+    --due-soon-text: #835407;
+    --on-track-text: #2a6b44;
+    --shadow: 0 1px 2px rgba(48,38,20,.05);
+    --shadow-card: 0 1px 2px rgba(48,38,20,.05), 0 3px 10px rgba(48,38,20,.04);
+    --shadow-pop: 0 8px 24px rgba(48,38,20,.12);
+    --glow: rgba(59,138,88,.07);
+    --font-display: ui-serif, "New York", "Iowan Old Style", Charter, "Bitstream Charter", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
+    --font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Source Code Pro", monospace;
+    --radius: 14px;
+    --radius-sm: 10px;
+    --radius-lg: 20px;
     --maxw: 640px;
     --ease-out: cubic-bezier(.22, 1, .36, 1);
     --dur: .18s;
   }
   html[data-theme="dark"] {
-    --bg: #0f1419;
-    --surface: #1b222b;       /* +luminance for elevation */
-    --surface-2: #252f3a;
-    --border: #313d4a;
-    --text: #e6edf3;
-    --text-dim: #939eaa;      /* 5.89 on surface = AA */
-    --accent: #4a9eff;
-    --accent-fg: #07101d;
-    --overdue: #ff7a72;
-    --due-soon: #f5b34a;
-    --on-track: #54d98a;
-    --overdue-text: #ff7a72;  /* dark pills pass 4.7-6.3:1 — reuse bright hue */
-    --due-soon-text: #f5b34a;
-    --on-track-text: #54d98a;
-    --shadow: 0 1px 2px rgba(0,0,0,.25);
-    --shadow-pop: 0 8px 26px rgba(0,0,0,.45);
+    color-scheme: dark;       /* date pickers, selects, checkboxes and scrollbars follow the theme */
+    --bg: #13120f;            /* warm charcoal, never pure black */
+    --surface: #1d1b18;       /* lighter surface = higher elevation */
+    --surface-2: #282622;
+    --border: #37342e;
+    --border-strong: #4c473f;
+    --card-border: #312e29;
+    --text: #eeebe4;
+    --text-dim: #aba79d;
+    --accent: #94b4ff;        /* lighter, desaturated tone for dark surfaces */
+    --accent-fg: #101830;
+    --overdue: #ee8a7d;
+    --due-soon: #e7b562;
+    --on-track: #84c99a;
+    --overdue-text: #f29a8e;
+    --due-soon-text: #edc07a;
+    --on-track-text: #93d3a7;
+    --shadow: none;
+    --shadow-card: none;      /* dark mode shows depth with lighter surfaces and borders, not shadows */
+    --shadow-pop: 0 10px 30px rgba(0,0,0,.5);
+    --glow: rgba(132,201,154,.06);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html { font-size: 100%; }
+  /* An element the script hides with the hidden attribute stays hidden even when a rule below gives it a display. */
+  [hidden] { display: none !important; }
+  html { font-size: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
+    font-family: var(--font-body);
+    background: radial-gradient(60rem 22rem at 50% -8rem, var(--glow), transparent 70%) no-repeat, var(--bg);
     color: var(--text);
-    line-height: 1.45;
+    line-height: 1.5;
     font-size: 1rem;
-    transition: background .2s, color .2s;
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+    transition: background-color .2s, color .2s;
   }
   .wrap { max-width: var(--maxw); margin: 0 auto; }
 
   header {
     position: sticky; top: 0; z-index: 10;
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
-    backdrop-filter: saturate(1.4) blur(8px);
+    background: color-mix(in srgb, var(--bg) 84%, transparent);
+    -webkit-backdrop-filter: saturate(1.3) blur(12px);
+    backdrop-filter: saturate(1.3) blur(12px);
     border-bottom: 1px solid var(--border);
   }
-  .header-inner { padding: 0.9rem 1rem; }
+  .header-inner { padding: 0.85rem 1rem 0.75rem; }
   .header-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  h1 { font-size: 1.25rem; margin: 0; font-weight: 700; letter-spacing: -0.01em; display: flex; gap: 0.4rem; align-items: center; }
+  h1 {
+    font-family: var(--font-display); font-size: 1.5rem; margin: 0; font-weight: 600;
+    letter-spacing: -0.015em; line-height: 1.15; display: flex; gap: 0.45rem; align-items: center;
+  }
+  h1 > span:first-child { font-size: 1.25rem; }
   .h-tools { display: flex; gap: 0.4rem; }
 
   .icon-btn {
-    width: 2.2rem; height: 2.2rem; display: grid; place-items: center;
+    width: 2.5rem; height: 2.5rem; display: grid; place-items: center;
     border: 1px solid var(--border); background: var(--surface); color: var(--text);
-    border-radius: 50%; cursor: pointer; font-size: 1.05rem; line-height: 1;
-    transition: background var(--dur) var(--ease-out), transform .1s var(--ease-out);
+    border-radius: 50%; cursor: pointer; font-size: 1.05rem; line-height: 1; box-shadow: var(--shadow);
+    transition: background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), transform .1s var(--ease-out);
   }
-  .icon-btn:hover { background: var(--surface-2); }
+  .icon-btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
   .icon-btn:active { transform: scale(.92); }
   @media (pointer: coarse) { .icon-btn { width: 2.75rem; height: 2.75rem; } }
 
   .project-bar {
-    font-size: 0.875rem; color: var(--text-dim); margin-top: 0.6rem;
-    display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;
+    font-size: 0.875rem; color: var(--text-dim); margin-top: 0.55rem;
+    display: flex; align-items: center; gap: 0.35rem 0.5rem; flex-wrap: wrap;
   }
   .project-chip {
-    font-weight: 600; color: var(--text); background: var(--surface-2);
-    padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.8125rem;
+    font-weight: 600; color: var(--text); background: var(--surface);
+    padding: 0.2rem 0.7rem; border-radius: 999px; font-size: 0.875rem;
     border: 1px solid var(--border); cursor: pointer; font-family: inherit;
+    transition: background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
   }
-  .project-chip:hover { background: var(--border); }
-  .proj-list { list-style: none; padding: 0; margin: 0 0 0.8rem; max-height: 13rem; overflow-y: auto; }
+  .project-chip:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  @media (pointer: coarse) { .project-chip { min-height: 2.25rem; } }
+  .proj-list { list-style: none; padding: 0; margin: 0 0 0.9rem; max-height: 13rem; overflow-y: auto; }
   .proj-list li {
     display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
-    padding: 0.5rem 0.6rem; border: 1px solid var(--border); border-radius: 9px; margin-bottom: 0.4rem;
-    cursor: pointer; font-size: 0.9375rem;
+    padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 0.4rem;
+    cursor: pointer; font-size: 0.9375rem; background: var(--surface);
+    transition: background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
   }
   .proj-list li:hover { background: var(--surface-2); }
-  .proj-list li.current { border-color: var(--accent); }
-  .proj-list .badge { font-size: 0.6875rem; color: var(--text-dim); font-weight: 600; }
+  .proj-list li.current { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .proj-list .badge { font-size: 0.8125rem; color: var(--text-dim); font-weight: 600; }
   .src-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; display: inline-block; }
   .src-dot.file { background: var(--on-track); }
   .src-dot.sheet { background: var(--accent); }
   .src-dot.local { background: var(--due-soon); }
-  .link-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 0.8125rem; padding: 0; }
+  .link-btn {
+    background: none; border: none; color: var(--accent); cursor: pointer; font-size: 0.875rem;
+    padding: 0; font-weight: 600; font-family: inherit; text-underline-offset: 0.2em;
+  }
+  .link-btn:hover { text-decoration: underline; }
 
   /* Save-status indicator (saving / saved / failed) */
   .save-status {
-    font-size: 0.75rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px;
+    font-size: 0.8125rem; font-weight: 600; padding: 0.05rem 0.55rem; border-radius: 999px;
     opacity: 0; transform: translateY(2px); transition: opacity .2s, transform .2s; white-space: nowrap;
   }
   .save-status.show { opacity: 1; transform: translateY(0); }
   .save-status.saving { color: var(--text-dim); background: var(--surface-2); }
-  .save-status.saved { color: var(--on-track); background: color-mix(in srgb, var(--on-track) 14%, transparent); }
-  .save-status.failed { color: var(--overdue); background: color-mix(in srgb, var(--overdue) 16%, transparent); }
+  .save-status.saved { color: var(--on-track-text); background: color-mix(in srgb, var(--on-track) 14%, transparent); }
+  .save-status.failed { color: var(--overdue-text); background: color-mix(in srgb, var(--overdue) 16%, transparent); }
   .save-status.saved.pulse { animation: savedpulse .42s var(--ease-out); }
-  .app-version { margin-left: auto; font-size: 0.6875rem; color: var(--text-dim); opacity: 0.7; font-variant-numeric: tabular-nums; }
+  .app-version { margin-left: auto; font-size: 0.8125rem; color: var(--text-dim); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   @keyframes savedpulse { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
 
-  .modes { display: flex; gap: 0.4rem; margin-top: 0.7rem; background: var(--surface-2); padding: 0.25rem; border-radius: 999px; }
-  .mode-btn {
-    flex: 1; padding: 0.5rem; border: none; background: transparent;
-    color: var(--text-dim); border-radius: 999px; font-size: 0.875rem; cursor: pointer; font-weight: 600;
-    transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
+  /* View switcher: one row of segments; on a phone it scrolls sideways instead of
+     wrapping each label onto two or three lines. */
+  .modes {
+    display: flex; gap: 0.25rem; margin-top: 0.75rem; background: var(--surface-2);
+    padding: 0.25rem; border-radius: 999px; border: 1px solid var(--border);
+    overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
   }
-  .mode-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-pop); }
+  .modes::-webkit-scrollbar { display: none; }
+  .mode-btn {
+    flex: 1 0 auto; padding: 0.5rem 0.9rem; border: none; background: transparent; white-space: nowrap;
+    color: var(--text-dim); border-radius: 999px; font-size: 0.875rem; cursor: pointer; font-weight: 600; font-family: inherit;
+    transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+  }
+  .mode-btn:hover { color: var(--text); }
+  .mode-btn.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--border); }
   @media (pointer: coarse) { .mode-btn { min-height: 44px; } }
+  @media (max-width: 640px) {
+    .modes { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); padding-right: 2rem; }
+  }
 
   .banner {
-    margin: 0.7rem 1rem 0; padding: 0.6rem 0.85rem; border-radius: var(--radius);
-    background: var(--surface-2); font-size: 0.875rem; color: var(--text-dim);
+    margin: 0.7rem 1rem 0; padding: 0.6rem 0.9rem; border-radius: var(--radius-sm);
+    background: var(--surface-2); font-size: 0.875rem; color: var(--text-dim); line-height: 1.45;
+    border: 1px solid var(--border);
   }
-  .banner.alert { color: var(--due-soon-text); background: color-mix(in srgb, var(--due-soon) 12%, var(--surface)); border-left: 3px solid var(--due-soon); }
+  .banner.alert {
+    color: var(--due-soon-text); background: color-mix(in srgb, var(--due-soon) 11%, var(--surface));
+    border-color: color-mix(in srgb, var(--due-soon) 26%, transparent); border-left: 3px solid var(--due-soon);
+  }
 
   /* Relationship-health glance (roadmap #4): a calm at-a-glance portfolio strip. */
-  .health-strip { margin: 0.5rem 1rem 0; display: flex; flex-direction: column; gap: 0.35rem; }
-  .health-bar { display: flex; height: 0.55rem; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
+  .health-strip { margin: 0.6rem 1rem 0.7rem; display: flex; flex-direction: column; gap: 0.4rem; }
+  .health-bar { display: flex; gap: 2px; height: 0.5rem; border-radius: 999px; overflow: hidden; background: transparent; }
   .health-seg { border: none; padding: 0; height: 100%; cursor: pointer; transition: filter 0.15s; min-width: 2px; }
-  .health-seg:hover, .health-seg:focus-visible { filter: brightness(1.15); }
+  .health-seg:hover, .health-seg:focus-visible { filter: brightness(1.12); }
   .health-seg.overdue { background: var(--overdue); }
   .health-seg.due-soon { background: var(--due-soon); }
   .health-seg.never-met { background: color-mix(in srgb, var(--due-soon) 55%, var(--text-dim)); }
   .health-seg.on-track { background: var(--on-track); }
   .health-seg.active-filter { outline: 2px solid var(--text); outline-offset: 1px; }
-  .health-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 0.85rem; font-size: 0.78rem; color: var(--text-dim); }
-  .health-legend button { background: none; border: none; color: inherit; cursor: pointer; padding: 0.1rem 0.2rem; border-radius: 5px; font-size: inherit; display: inline-flex; align-items: center; gap: 0.3rem; }
+  .health-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; font-size: 0.875rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .health-legend button { background: none; border: none; color: inherit; cursor: pointer; padding: 0.1rem 0.2rem; border-radius: 6px; font-size: inherit; font-family: inherit; display: inline-flex; align-items: center; gap: 0.35rem; }
   .health-legend button:hover, .health-legend button:focus-visible { color: var(--text); }
   .health-legend button[aria-pressed="true"] { color: var(--text); font-weight: 700; }
   .health-legend .dot { width: 0.6rem; height: 0.6rem; border-radius: 999px; display: inline-block; }
@@ -163,74 +209,82 @@
   @media (prefers-reduced-motion: reduce) { .health-seg { transition: none; } }
 
   /* On-this-day memory card (roadmap #10): a warm, dismissible reflection. */
-  .on-this-day { display: flex; align-items: flex-start; gap: 0.6rem; margin-bottom: 0.8rem; padding: 0.7rem 0.85rem;
-    border-radius: var(--radius); background: color-mix(in srgb, var(--on-track) 10%, var(--surface));
-    border-left: 3px solid var(--on-track); font-size: 0.875rem; color: var(--text); }
-  .on-this-day .otd-body { flex: 1; line-height: 1.45; }
+  .on-this-day { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.6rem 0.7rem; margin-bottom: 0.85rem; padding: 0.8rem 0.95rem;
+    border-radius: var(--radius); background: color-mix(in srgb, var(--on-track) 9%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--on-track) 22%, transparent); border-left: 3px solid var(--on-track);
+    font-size: 0.9375rem; color: var(--text); }
+  .on-this-day .otd-body { flex: 1 1 14rem; line-height: 1.5; }
   .on-this-day .otd-note { color: var(--text-dim); font-style: italic; }
-  .on-this-day .otd-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+  .on-this-day .otd-actions { display: flex; gap: 0.4rem; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 
-  main { padding: 0.9rem 1rem 5rem; }
+  main { padding: 1rem 1rem 5rem; }
 
-  .toolbar { display: flex; gap: 0.5rem; margin-bottom: 0.9rem; flex-wrap: wrap; }
+  .toolbar { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
   button.btn {
-    padding: 0.55rem 0.85rem; border: 1px solid var(--border); background: var(--surface);
-    color: var(--text); border-radius: var(--radius-sm); font-size: 0.875rem; cursor: pointer; font-weight: 600;
-    box-shadow: none; transition: background var(--dur) var(--ease-out), transform .1s var(--ease-out);
+    padding: 0.55rem 1rem; border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); border-radius: 999px; font-size: 0.875rem; cursor: pointer; font-weight: 600; font-family: inherit;
+    min-height: 2.5rem; box-shadow: none;
+    transition: background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), transform .1s var(--ease-out);
   }
-  button.btn:hover { background: var(--surface-2); }
+  button.btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
   button.btn:active { transform: scale(.97); }
   button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); box-shadow: var(--shadow); }
+  button.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); border-color: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+  @media (pointer: coarse) { button.btn { min-height: 44px; } }
 
   ul.list { list-style: none; margin: 0; padding: 0; }
   /* Grid rank mode: widen the page and lay cards out in responsive columns */
   body.grid-mode .wrap { max-width: 1200px; }
   ul.list.grid {
-    display: grid; gap: 0.5rem;
+    display: grid; gap: 0.6rem;
     grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
   }
   ul.list.grid li.card { margin-bottom: 0; }
-  li.card.compact { padding: 0.55rem 0.65rem; gap: 0.4rem; }
-  .compact .card-meta { font-size: 0.75rem; margin-top: 0.15rem; }
-  .compact .card-title { gap: 0.35rem; }
+  li.card.compact { padding: 0.6rem 0.7rem; gap: 0.4rem; }
+  .compact .pill { padding: 0.1rem 0.5rem; }
+  .compact .card-meta { font-size: 0.8125rem; margin-top: 0.2rem; }
+  .compact .card-title { gap: 0.3rem 0.35rem; }
+  .compact .rank-num { width: 1.45rem; height: 1.45rem; }
   .rank-num {
-    flex: none; width: 1.4rem; height: 1.4rem; display: inline-grid; place-items: center;
+    flex: none; width: 1.6rem; height: 1.6rem; display: inline-grid; place-items: center;
     background: var(--surface-2); color: var(--text-dim); border-radius: 50%;
-    font-size: 0.75rem; font-weight: 700;
+    font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums; border: 1px solid var(--border);
   }
-  .grid-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Grid rank is the dense view: the name stays on one line in the body face, and a long name
+     pushes the status pill onto the next line instead of being cut off. */
+  .grid-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 0.9375rem; font-weight: 650; }
 
   /* Garden decay view (roadmap #12): affective tiles, freshness = plant health.
      Calm, not cartoonish — soft tinted surfaces matching the app's status palette. */
   body.garden-mode .wrap { max-width: 1200px; }
   ul.list.garden {
-    display: grid; gap: 0.6rem; list-style: none; padding: 0;
+    display: grid; gap: 0.65rem; list-style: none; padding: 0;
     grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   }
   li.garden-tile {
-    display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
-    padding: 0.9rem 0.6rem; border-radius: var(--radius); cursor: pointer;
-    background: var(--surface-2); border: 1px solid transparent; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+    padding: 1rem 0.65rem 0.9rem; border-radius: var(--radius-lg); cursor: pointer;
+    background: var(--surface-2); border: 1px solid var(--card-border); text-align: center;
     transition: transform 0.12s ease, box-shadow 0.12s ease;
   }
-  li.garden-tile:hover { transform: translateY(-2px); box-shadow: 0 3px 10px rgba(0,0,0,0.12); }
+  li.garden-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-pop); }
   li.garden-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .garden-glyph { font-size: 2rem; line-height: 1; }
-  .garden-name { font-weight: 600; font-size: 0.9rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .garden-state { font-size: 0.72rem; color: var(--text-dim); }
+  .garden-glyph { font-size: 2.25rem; line-height: 1; }
+  .garden-name { font-family: var(--font-display); font-weight: 600; font-size: 1.0625rem; max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
+  .garden-state { font-size: 0.875rem; color: var(--text-dim); }
   /* Bands tint toward the existing status colors; intensity rises with decay. */
-  li.garden-tile.g-thriving { background: color-mix(in srgb, var(--on-track) 16%, var(--surface)); border-color: color-mix(in srgb, var(--on-track) 35%, transparent); }
-  li.garden-tile.g-healthy  { background: color-mix(in srgb, var(--on-track) 9%, var(--surface)); }
-  li.garden-tile.g-due-soon { background: color-mix(in srgb, var(--due-soon) 14%, var(--surface)); border-color: color-mix(in srgb, var(--due-soon) 30%, transparent); }
-  li.garden-tile.g-wilting  { background: color-mix(in srgb, var(--overdue) 14%, var(--surface)); border-color: color-mix(in srgb, var(--overdue) 30%, transparent); }
-  li.garden-tile.g-parched  { background: color-mix(in srgb, var(--overdue) 26%, var(--surface)); border-color: color-mix(in srgb, var(--overdue) 55%, transparent); }
-  li.garden-tile.g-seed     { background: var(--surface-2); opacity: 0.7; }
+  li.garden-tile.g-thriving { background: color-mix(in srgb, var(--on-track) 15%, var(--surface)); border-color: color-mix(in srgb, var(--on-track) 32%, transparent); }
+  li.garden-tile.g-healthy  { background: color-mix(in srgb, var(--on-track) 8%, var(--surface)); border-color: color-mix(in srgb, var(--on-track) 18%, transparent); }
+  li.garden-tile.g-due-soon { background: color-mix(in srgb, var(--due-soon) 13%, var(--surface)); border-color: color-mix(in srgb, var(--due-soon) 28%, transparent); }
+  li.garden-tile.g-wilting  { background: color-mix(in srgb, var(--overdue) 12%, var(--surface)); border-color: color-mix(in srgb, var(--overdue) 28%, transparent); }
+  li.garden-tile.g-parched  { background: color-mix(in srgb, var(--overdue) 22%, var(--surface)); border-color: color-mix(in srgb, var(--overdue) 48%, transparent); }
+  li.garden-tile.g-seed     { background: var(--surface-2); border-style: dashed; border-color: var(--border-strong); }
   @media (prefers-reduced-motion: reduce) { li.garden-tile { transition: none; } li.garden-tile:hover { transform: none; } }
 
   li.card {
-    background: var(--surface); border: 1px solid var(--border); border-left-width: 3px;
-    border-radius: var(--radius); padding: 0.85rem; margin-bottom: 0.65rem;
-    display: flex; align-items: flex-start; gap: 0.65rem; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--card-border); border-left: 4px solid var(--border-strong);
+    border-radius: var(--radius); padding: 0.9rem 1rem 0.8rem; margin-bottom: 0.7rem;
+    display: flex; align-items: flex-start; gap: 0.65rem; box-shadow: var(--shadow-card);
     transition: transform var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
     animation: cardIn .26s var(--ease-out) both;
   }
@@ -243,111 +297,121 @@
   li.card:nth-child(n+7) { animation: none; }
   @keyframes cardIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (hover: hover) {
-    li.card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--border) 55%, var(--text-dim)); }
+    li.card:hover { transform: translateY(-1px); box-shadow: var(--shadow-pop); border-top-color: var(--border); border-right-color: var(--border); border-bottom-color: var(--border); }
   }
   li.card.dragging { opacity: 0.6; transform: scale(1.02); box-shadow: var(--shadow-pop); }
-  li.card.drag-over { box-shadow: 0 -3px 0 var(--accent), var(--shadow); }
-  .card.overdue { border-left-color: var(--overdue); background: linear-gradient(90deg, color-mix(in srgb, var(--overdue) 5%, var(--surface)) 0%, var(--surface) 36%); }
-  .card.due-soon { border-left-color: var(--due-soon); background: linear-gradient(90deg, color-mix(in srgb, var(--due-soon) 4%, var(--surface)) 0%, var(--surface) 36%); }
-  .card.on-track { border-left-color: var(--on-track); background: linear-gradient(90deg, color-mix(in srgb, var(--on-track) 3%, var(--surface)) 0%, var(--surface) 36%); }
+  li.card.drag-over { box-shadow: 0 -3px 0 var(--accent), var(--shadow-card); }
+  .card.overdue { border-left-color: var(--overdue); background: linear-gradient(90deg, color-mix(in srgb, var(--overdue) 6%, var(--surface)) 0%, var(--surface) 40%); }
+  .card.due-soon { border-left-color: var(--due-soon); background: linear-gradient(90deg, color-mix(in srgb, var(--due-soon) 6%, var(--surface)) 0%, var(--surface) 40%); }
+  .card.on-track { border-left-color: var(--on-track); background: linear-gradient(90deg, color-mix(in srgb, var(--on-track) 4%, var(--surface)) 0%, var(--surface) 40%); }
 
   .handle {
     cursor: grab; color: var(--text-dim); font-size: 1.3rem; line-height: 1;
     padding: 0.35rem 0.3rem; touch-action: none; user-select: none; display: inline-grid; place-items: center;
+    border-radius: var(--radius-sm);
   }
   @media (pointer: coarse) { .handle { min-width: 44px; min-height: 44px; } }
-  @media (hover: hover) { .handle:hover { color: var(--text); } }
+  @media (hover: hover) { .handle:hover { color: var(--text); background: var(--surface-2); } }
   .handle:active { cursor: grabbing; }
   .card-body { flex: 1; min-width: 0; }
-  .card-title { font-size: 1rem; font-weight: 650; letter-spacing: -0.01em; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .card-title { font-size: 1rem; font-weight: 650; letter-spacing: -0.01em; display: flex; align-items: center; gap: 0.45rem 0.5rem; flex-wrap: wrap; }
+  /* The person's name: the one large, serif line on each card. */
+  li.card:not(.compact) .card-title > span:first-child { font-family: var(--font-display); font-size: 1.1875rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; margin-right: 0.1rem; overflow-wrap: anywhere; }
   .pill {
-    display: inline-flex; align-items: center; gap: 0.32rem;
-    font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-weight: 700; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    font-size: 0.8125rem; padding: 0.12rem 0.6rem; border-radius: 999px; font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; letter-spacing: 0;
   }
   /* status carried by BOTH a leading dot and an AA-contrast text color (not hue alone) */
-  .pill.overdue { background: color-mix(in srgb, var(--overdue) 18%, transparent); color: var(--overdue-text); }
-  .pill.due-soon { background: color-mix(in srgb, var(--due-soon) 20%, transparent); color: var(--due-soon-text); }
+  .pill.overdue { background: color-mix(in srgb, var(--overdue) 16%, transparent); color: var(--overdue-text); }
+  .pill.due-soon { background: color-mix(in srgb, var(--due-soon) 18%, transparent); color: var(--due-soon-text); }
   .pill.on-track { background: color-mix(in srgb, var(--on-track) 16%, transparent); color: var(--on-track-text); }
-  .pill.snoozed { background: color-mix(in srgb, var(--text-dim) 18%, transparent); color: var(--text-dim); }
+  .pill.snoozed { background: color-mix(in srgb, var(--text-dim) 16%, transparent); color: var(--text-dim); }
   .pill.overdue::before, .pill.due-soon::before, .pill.on-track::before {
-    content: ""; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: currentColor; flex: none;
+    content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; flex: none;
   }
   /* snoozed pill already leads with a 💤 glyph — no extra dot */
   .cadence-suggest {
-    font-size: 0.8125rem; color: var(--text-dim); margin-top: 0.45rem; padding: 0.45rem 0.6rem;
-    border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-    border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--border));
-    display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem;
+    font-size: 0.875rem; color: var(--text); margin-top: 0.5rem; padding: 0.45rem 0.7rem;
+    border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; line-height: 1.45;
   }
   .cadence-suggest .cs-actions { display: flex; gap: 0.4rem; margin-left: auto; }
-  .card-meta { font-size: 0.8125rem; color: var(--text-dim); margin-top: 0.3rem; line-height: 1.4; }
-  .card-actions { display: flex; gap: 0.4rem; margin-top: 0.6rem; flex-wrap: wrap; }
+  .card-meta { font-size: 0.875rem; color: var(--text-dim); margin-top: 0.25rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .card-actions {
+    display: flex; gap: 0.35rem; margin-top: 0.6rem; padding-top: 0.55rem; flex-wrap: wrap;
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  }
+  /* Card buttons: quiet tonal buttons; the accent one (✔ Met today, Use Nd, Save) is the one filled action. */
   .mini {
-    font-size: 0.8125rem; padding: 0.3rem 0.6rem; border: 1px solid var(--border);
-    background: transparent; color: var(--text-dim); border-radius: var(--radius-sm); cursor: pointer; font-weight: 600;
+    font-size: 0.875rem; padding: 0.35rem 0.75rem; border: 1px solid transparent;
+    background: var(--surface-2); color: var(--text-dim); border-radius: 999px; cursor: pointer; font-weight: 600; font-family: inherit;
     transition: color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), background var(--dur) var(--ease-out);
   }
-  .mini:hover { color: var(--text); border-color: var(--text-dim); }
-  .mini.accent { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-  @media (pointer: coarse) { .mini { min-height: 44px; padding: 0.5rem 0.8rem; } }
+  .mini:hover { color: var(--text); background: var(--border); }
+  .mini.accent { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
+  .mini.accent:hover { color: var(--accent-fg); background: color-mix(in srgb, var(--accent) 88%, var(--text)); border-color: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+  @media (pointer: coarse) { .mini { min-height: 44px; padding: 0.5rem 0.9rem; } }
 
   /* Reach-out chips (roadmap #1): one-tap call/text/email links on a card. */
-  .reach-chips { display: flex; gap: 0.4rem; margin-top: 0.55rem; flex-wrap: wrap; }
+  .reach-chips { display: flex; gap: 0.4rem; margin-top: 0.5rem; flex-wrap: wrap; }
   .chip {
-    font-size: 0.8125rem; padding: 0.3rem 0.65rem; border-radius: 999px; font-weight: 600;
-    text-decoration: none; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-    color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent);
+    font-size: 0.875rem; padding: 0.3rem 0.75rem; border-radius: 999px; font-weight: 600;
+    text-decoration: none; border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+    color: var(--accent); background: var(--surface);
     transition: background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
   }
-  .chip:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+  .chip:hover { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: var(--accent); }
   @media (pointer: coarse) { .chip { min-height: 44px; display: inline-flex; align-items: center; } }
   /* Contact-info device-local hint in the edit modal. */
-  .fld-hint { font-size: 0.75rem; color: var(--text-dim); margin: 0.1rem 0 0; }
+  .fld-hint { font-size: 0.875rem; color: var(--text-dim); margin: 0.1rem 0 0.8rem; line-height: 1.45; }
   .fld-row { display: flex; gap: 0.6rem; }
   .fld-row .fld { flex: 1; min-width: 0; }
   /* #6 key-date countdown chips on the card */
-  .keydate-row { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+  .keydate-row { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
   .keydate-chip {
-    font-size: 0.78rem; padding: 0.15rem 0.5rem; border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-    color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    font-size: 0.875rem; padding: 0.15rem 0.6rem; border-radius: 999px; font-weight: 600;
+    background: var(--surface-2);
+    color: var(--text); border: 1px solid var(--border);
   }
   /* #9 tier badge in the card title */
-  .tier-badge { font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--surface-2); color: var(--text-dim); font-weight: 600; }
+  .tier-badge { font-size: 0.8125rem; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--surface-2); color: var(--text-dim); font-weight: 600; border: 1px solid var(--border); }
   /* #8 per-meeting channel chips in the history modal */
-  .ch-row { display: flex; gap: 0.2rem; margin-top: 0.3rem; flex-wrap: wrap; }
+  .ch-row { display: flex; gap: 0.25rem; margin-top: 0.3rem; flex-wrap: wrap; }
   .ch-btn {
-    border: 1px solid transparent; background: transparent; border-radius: 6px;
-    font-size: 0.95rem; padding: 0.12rem 0.3rem; cursor: pointer; opacity: 0.45; line-height: 1;
+    border: 1px solid transparent; background: transparent; border-radius: 999px;
+    font-size: 1rem; padding: 0.15rem 0.35rem; cursor: pointer; opacity: 0.45; line-height: 1;
   }
   .ch-btn:hover { opacity: 0.8; }
   .ch-btn.on { opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
   @media (pointer: coarse) { .ch-btn { min-height: 36px; min-width: 36px; } }
   /* #7 overdue-list expander row (wall-of-red relief) */
-  .overdue-more { list-style: none; text-align: center; padding: 0.5rem 0; }
-  .overdue-more .link-btn { font-size: 0.85rem; color: var(--text-dim); }
+  .overdue-more { list-style: none; text-align: center; padding: 0.5rem 0 0.9rem; }
+  .overdue-more .link-btn { font-size: 0.875rem; color: var(--text-dim); }
   .overdue-more .link-btn:hover { color: var(--accent); }
   /* Talking-points thread note on a card (roadmap #5). */
   .thread-note {
-    margin-top: 0.55rem; padding: 0.4rem 0.6rem; border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--accent) 5%, var(--surface-2));
-    border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
-    font-size: 0.8125rem; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere;
+    margin-top: 0.5rem; padding: 0.4rem 0.7rem; border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    font-size: 0.875rem; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45;
   }
   #f_thread { resize: vertical; font-family: inherit; }
 
   .empty {
-    text-align: center; color: var(--text-dim); padding: 3.5rem 1.5rem; font-size: 1rem; line-height: 1.5;
-    border: 1.5px dashed var(--border); border-radius: var(--radius-lg);
+    text-align: center; color: var(--text-dim); padding: 3.5rem 1.5rem; font-size: 1.0625rem; line-height: 1.55;
+    font-family: var(--font-display);
+    border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--surface) 60%, transparent); max-width: 30rem; margin: 1rem auto;
   }
-  .empty b { color: var(--accent); }
+  .empty b { color: var(--accent); font-family: var(--font-body); }
 
   /* Archive undo toast + parked-card styling (F7) */
-  .toast { margin: 0.7rem 0 0; padding: 0.6rem 0.85rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 0.875rem; display: none; align-items: center; justify-content: space-between; gap: 0.5rem; box-shadow: var(--shadow-pop); }
+  .toast { margin: 0.7rem 0 0; padding: 0.65rem 0.95rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 0.9375rem; display: none; align-items: center; justify-content: space-between; gap: 0.5rem; box-shadow: var(--shadow-pop); }
   .toast.show { display: flex; animation: toastIn .22s var(--ease-out); }
   @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  .toast button { background: none; border: none; color: var(--accent); font-weight: 700; cursor: pointer; font-size: 0.875rem; font-family: inherit; }
+  .toast button { background: none; border: none; color: var(--accent); font-weight: 700; cursor: pointer; font-size: 0.9375rem; font-family: inherit; }
   body.archived-view li.card { opacity: 0.92; }
 
   /* PWA install affordances (X-PWA) */
@@ -355,92 +419,110 @@
   .pwa-hint {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
     background: var(--surface); border-top: 1px solid var(--border); color: var(--text-dim);
-    padding: 0.7rem 1rem; font-size: 0.8125rem; display: flex; gap: 0.6rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); font-size: 0.875rem; display: flex; gap: 0.6rem;
     align-items: center; justify-content: center;
   }
   .pwa-hint[hidden] { display: none; }
   .pwa-hint .link-btn { font-size: 1.1rem; line-height: 1; }
 
   /* First-run onboarding (X-SHEET) */
-  .ob-choices { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.6rem 0; }
+  .ob-choices { display: flex; flex-direction: column; gap: 0.7rem; margin: 0.7rem 0; }
   .ob-card {
-    position: relative; text-align: left; display: flex; flex-direction: column; gap: 0.25rem;
-    padding: 0.9rem; border: 1px solid var(--border); border-radius: var(--radius);
+    position: relative; text-align: left; display: flex; flex-direction: column; gap: 0.3rem;
+    padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit;
     transition: border-color .15s, background .15s, transform .1s;
   }
   .ob-card:hover { background: var(--surface-2); }
   .ob-card:active { transform: scale(.99); }
   .ob-card.recommended { border-color: var(--accent); border-width: 2px; }
-  .ob-card-title { font-size: 1rem; font-weight: 700; }
-  .ob-card-sub { font-size: 0.8125rem; color: var(--text-dim); line-height: 1.4; }
+  .ob-card-title { font-family: var(--font-display); font-size: 1.0625rem; font-weight: 600; }
+  .ob-card-sub { font-size: 0.875rem; color: var(--text-dim); line-height: 1.45; }
   .ob-badge {
-    position: absolute; top: -0.6rem; right: 0.8rem; background: var(--accent); color: var(--accent-fg);
-    font-size: 0.6875rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px;
+    position: absolute; top: -0.65rem; right: 0.8rem; background: var(--accent); color: var(--accent-fg);
+    font-size: 0.8125rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 999px;
   }
   .ob-advanced { margin-top: 0.4rem; }
   .ob-advanced #obAdvBody { margin-top: 0.5rem; }
 
   /* Batch "set X" mode: drag items onto a value axis to bulk-set cadence / remind-days */
-  .batch-sub { display: flex; gap: 0.4rem; margin-bottom: 0.8rem; background: var(--surface-2); padding: 0.25rem; border-radius: 999px; max-width: 22rem; }
+  .batch-sub { display: flex; gap: 0.25rem; margin-bottom: 0.9rem; background: var(--surface-2); padding: 0.25rem; border-radius: 999px; max-width: 24rem; border: 1px solid var(--border); }
   .batch-sub button {
-    flex: 1; padding: 0.45rem; border: none; background: transparent; color: var(--text-dim);
-    border-radius: 999px; font-size: 0.8125rem; cursor: pointer; font-weight: 600;
+    flex: 1; padding: 0.45rem 0.6rem; border: none; background: transparent; color: var(--text-dim);
+    border-radius: 999px; font-size: 0.875rem; cursor: pointer; font-weight: 600; font-family: inherit;
   }
-  .batch-sub button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-pop); }
-  .batch-hint { font-size: 0.8125rem; color: var(--text-dim); margin: 0 0 0.7rem; }
-  .axis-label { font-size: 0.75rem; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: .04em; margin: 0.2rem 0 0.4rem; }
-  .axis { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 1.1rem; }
+  .batch-sub button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--border); }
+  @media (pointer: coarse) { .batch-sub button { min-height: 44px; } }
+  .batch-hint { font-size: 0.875rem; color: var(--text-dim); margin: 0 0 0.8rem; line-height: 1.45; }
+  .axis-label { font-family: var(--font-mono); font-size: 0.8125rem; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: .06em; margin: 0.2rem 0 0.5rem; }
+  .axis { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1.2rem; }
   .axis-val {
-    min-width: 2.1rem; height: 2.1rem; padding: 0 0.4rem; display: inline-flex; align-items: center; justify-content: center;
-    gap: 0.2rem; border: 1px dashed var(--border); border-radius: 9px; background: var(--surface);
-    font-size: 0.8125rem; font-weight: 700; color: var(--text); cursor: default; transition: background .12s, border-color .12s, transform .1s;
+    min-width: 2.4rem; height: 2.4rem; padding: 0 0.5rem; display: inline-flex; align-items: center; justify-content: center;
+    gap: 0.25rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface);
+    font-size: 0.875rem; font-weight: 700; color: var(--text); cursor: default; font-variant-numeric: tabular-nums;
+    transition: background .12s, border-color .12s, transform .1s;
   }
-  .axis-val.preset { border-style: solid; color: var(--text-dim); }
-  .axis-val .cnt { font-size: 0.65rem; font-weight: 700; color: var(--accent-fg); background: var(--accent); border-radius: 999px; padding: 0 0.3rem; min-width: 1rem; text-align: center; }
+  .axis-val.preset { border-style: solid; border-color: var(--border); color: var(--text-dim); }
+  .axis-val .cnt { font-size: 0.8125rem; font-weight: 700; color: var(--accent-fg); background: var(--accent); border-radius: 999px; padding: 0 0.35rem; min-width: 1.1rem; text-align: center; }
   .axis-val.drag-over { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: var(--accent); border-style: solid; transform: scale(1.08); }
-  .pool { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .pool { display: flex; flex-wrap: wrap; gap: 0.45rem; }
   .pool-item {
-    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.7rem;
-    border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: none;
-    cursor: grab; font-size: 0.875rem; font-weight: 600; touch-action: none; user-select: none;
+    display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.8rem;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow);
+    cursor: grab; font-size: 0.9375rem; font-weight: 600; touch-action: none; user-select: none;
   }
   .pool-item:active { cursor: grabbing; }
   .pool-item.dragging { opacity: 0.6; transform: scale(1.03); box-shadow: var(--shadow-pop); }
-  .pool-item .val { font-size: 0.75rem; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 999px; padding: 0.05rem 0.45rem; }
+  .pool-item .val { font-size: 0.8125rem; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 999px; padding: 0.05rem 0.5rem; font-variant-numeric: tabular-nums; }
   .pool-item.flash { animation: poolflash .6s ease; }
   @keyframes poolflash { 0% { background: color-mix(in srgb, var(--on-track) 35%, var(--surface)); } 100% { background: var(--surface); } }
 
-  /* Modal */
+  /* Modal (a centred dialog on wide screens, a bottom sheet within thumb reach on phones) */
   .modal-backdrop {
-    position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 45%, rgba(0,0,0,.55)); display: none;
+    position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 35%, rgba(10,8,4,.55)); display: none;
     align-items: center; justify-content: center; z-index: 100; padding: 1rem;
-    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
   }
   .modal-backdrop.open { display: flex; }
   .modal-backdrop.open .modal { animation: modalIn .2s var(--ease-out); }
   @keyframes modalIn { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
   .modal {
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-    padding: 1.25rem; width: 100%; max-width: 27rem; max-height: 90vh; overflow-y: auto;
-    box-shadow: 0 16px 48px rgba(10,15,25,.30);
+    padding: 1.35rem 1.25rem 1.2rem; width: 100%; max-width: 28rem; max-height: 90vh; max-height: 90dvh; overflow-y: auto;
+    box-shadow: 0 18px 50px rgba(10,8,4,.28); overscroll-behavior: contain;
   }
-  .modal h2 { margin: 0 0 0.9rem; font-size: 1.1rem; }
-  label.fld { display: block; margin-bottom: 0.8rem; font-size: 0.8125rem; color: var(--text-dim); font-weight: 600; }
+  .modal h2 { margin: 0 0 0.9rem; font-family: var(--font-display); font-size: 1.3125rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+  @media (max-width: 560px) {
+    .modal-backdrop { align-items: flex-end; padding: 0; }
+    .modal {
+      max-width: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-bottom: none;
+      max-height: 92vh; max-height: 92dvh; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom));
+    }
+    .modal-backdrop.open .modal { animation: sheetIn .26s var(--ease-out); }
+  }
+  @keyframes sheetIn { from { opacity: .4; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+  label.fld { display: block; margin-bottom: 0.85rem; font-size: 0.875rem; color: var(--text-dim); font-weight: 600; }
   label.fld input, label.fld select {
-    width: 100%; margin-top: 0.3rem; padding: 0.6rem; background: var(--bg);
-    border: 1px solid var(--border); color: var(--text); border-radius: 9px; font-size: 1rem; font-weight: 500;
+    width: 100%; margin-top: 0.35rem; padding: 0.65rem 0.75rem; background: var(--bg);
+    border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); font-size: 1rem; font-weight: 500; font-family: inherit;
+    transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
   }
-  .modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.5rem; }
+  label.fld input:focus, label.fld select:focus, label.fld textarea:focus,
+  .hist-edit-input:focus, .hist-note-input:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  @media (pointer: coarse) { label.fld input, label.fld select { min-height: 2.75rem; } }
+  .modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.6rem; flex-wrap: wrap; }
   .hist-list { list-style: none; padding: 0; margin: 0.5rem 0 0; max-height: 13rem; overflow-y: auto; }
   .hist-list li {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 0.4rem 0; border-bottom: 1px solid var(--border); font-size: 0.875rem;
+    display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+    padding: 0.5rem 0; border-bottom: 1px solid var(--border); font-size: 0.9375rem; font-variant-numeric: tabular-nums;
   }
   /* History timeline sparkline (P3-F8) */
-  .tl { margin: 0.2rem 0 0.9rem; }
+  .tl { margin: 0.2rem 0 1rem; padding: 0.7rem 0.75rem 0.6rem; border-radius: var(--radius-sm); background: var(--surface-2); }
+  .tl:empty { display: none; }
   .tl svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .tl-base { stroke: var(--border); stroke-width: 0.6; }
+  .tl-base { stroke: var(--border-strong); stroke-width: 0.6; }
   .tl-seg { stroke-width: 1.6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   .tl-seg.on-track { stroke: var(--on-track); }
   .tl-seg.due-soon { stroke: var(--due-soon); }
@@ -448,23 +530,26 @@
   .tl-seg.open     { stroke: var(--text-dim); stroke-dasharray: 1 2; }
   .tl-dot { fill: var(--surface); stroke: var(--on-track); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
   .tl-today { stroke: var(--text-dim); stroke-width: 1; }
-  .tl-summary { font-size: 0.75rem; color: var(--text-dim); margin-top: 0.35rem; line-height: 1.4; }
-  .tl-empty { font-size: 0.8125rem; color: var(--text-dim); }
+  .tl-summary { font-size: 0.875rem; color: var(--text-dim); margin-top: 0.4rem; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .tl-empty { font-size: 0.875rem; color: var(--text-dim); }
   .hist-list li .hist-row-actions { display: flex; gap: 0.35rem; flex: none; }
   .hist-list li .hist-row-main { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; flex: 1; }
-  .hist-edit-input { padding: 0.3rem 0.4rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 7px; font-size: 0.875rem; font-weight: 600; }
-  .hist-note { font-size: 0.8125rem; color: var(--text-dim); line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
-  .hist-addnote { align-self: flex-start; font-size: 0.75rem; }
-  .hist-note-input { width: 100%; margin-top: 0.2rem; padding: 0.35rem 0.45rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 7px; font-size: 0.8125rem; font-family: inherit; resize: vertical; }
+  .hist-edit-input { padding: 0.35rem 0.5rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 8px; font-size: 0.9375rem; font-weight: 600; font-family: inherit; }
+  .hist-note { font-size: 0.875rem; color: var(--text-dim); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+  .hist-addnote { align-self: flex-start; font-size: 0.875rem; }
+  .hist-note-input { width: 100%; margin-top: 0.2rem; padding: 0.4rem 0.5rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 8px; font-size: 0.875rem; font-family: inherit; resize: vertical; }
   /* Add/Edit & history textareas inherit the field look */
-  label.check-row { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--text); cursor: pointer; }
-  label.check-row input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
-  label.fld textarea { width: 100%; margin-top: 0.3rem; padding: 0.6rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 9px; font-size: 1rem; font-family: inherit; resize: vertical; }
+  label.check-row { display: flex; align-items: center; gap: 0.55rem; margin: 0 0 0.5rem; font-size: 0.9375rem; color: var(--text); cursor: pointer; }
+  label.check-row input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+  label.fld textarea { width: 100%; margin-top: 0.35rem; padding: 0.65rem 0.75rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); font-size: 1rem; font-family: inherit; resize: vertical; transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out); }
   .row2 { display: flex; gap: 0.5rem; }
   .row2 > * { flex: 1; }
-  .hint { font-size: 0.75rem; color: var(--text-dim); margin: -0.4rem 0 0.8rem; line-height: 1.4; }
-  .cadence-custom { display: none; }
-  .cadence-custom.open { display: block; }
+  .hint { font-size: 0.875rem; color: var(--text-dim); margin: -0.35rem 0 0.85rem; line-height: 1.45; }
+  .hint code { font-family: var(--font-mono); font-size: 0.875em; background: var(--surface-2); padding: 0.05rem 0.3rem; border-radius: 5px; }
+  /* label.fld sets display: block, so the Custom field needs the same specificity to stay hidden
+     until the script adds .open (when "Custom" is chosen in Meet every). */
+  .cadence-custom, label.fld.cadence-custom { display: none; }
+  .cadence-custom.open, label.fld.cadence-custom.open { display: block; }
 
   /* Loading overlay */
   .loader {
@@ -479,12 +564,26 @@
     animation: spin 0.7s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .loader-msg { font-size: 0.9375rem; }
+  .loader-msg { font-size: 0.9375rem; font-family: var(--font-display); }
   /* skeleton cards behind the overlay so first paint isn't an empty void */
-  .skeleton { height: 4.5rem; border-radius: var(--radius); margin-bottom: 0.65rem;
+  .skeleton { height: 4.5rem; border-radius: var(--radius); margin-bottom: 0.75rem;
     background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 37%, var(--surface) 63%);
     background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
   @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+  /* Phone width: tighter margins so the sticky header holds less of the screen. */
+  @media (max-width: 640px) {
+    .header-inner { padding: 0.7rem 0.85rem 0.65rem; }
+    h1 { font-size: 1.3125rem; }
+    .banner { margin: 0.6rem 0.85rem 0; }
+    .health-strip { margin: 0.55rem 0.85rem 0.65rem; }
+    main { padding: 0.85rem 0.85rem 5rem; }
+    li.card { padding: 0.8rem 0.8rem 0.7rem; }
+    .card-actions { gap: 0.3rem; }
+    .mini { padding: 0.3rem 0.65rem; }
+    .toolbar { gap: 0.4rem; }
+    button.btn { padding: 0.45rem 0.8rem; }
+  }
 
   /* Keyboard focus ring (the base reset kills the mobile tap highlight; this restores a11y focus) */
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: inherit; }
@@ -741,6 +840,8 @@
     <label class="fld">Shared token (optional)
       <input type="text" id="s_sheet_token" placeholder="(leave blank if you didn't set one)" autocomplete="off">
     </label>
+    <div class="hint">Why the Web app URL and not the Sheet's address: this app has no Google sign-in, so it can reach your Sheet only through the Apps Script web app you deployed. Find that URL in the Sheet under Extensions → Apps Script → Deploy → Manage deployments.</div>
+    <div class="hint">Is it secure? The Sheet itself stays private to your Google account. The Web app URL works like a password: anyone who has it can read and change your list, so keep it out of shared places. A shared token adds a second password that the script checks on every call.</div>
     <div class="modal-actions" style="justify-content:flex-start;margin-bottom:0.6rem">
       <button class="btn primary" id="s_sheet_connect">Connect / Sync now</button>
       <button class="btn" id="s_sheet_disconnect">Disconnect</button>
@@ -781,6 +882,8 @@
     </div>
     <div class="ob-sheet-step" id="obSheetStep" hidden>
       <div class="hint">Paste your Apps Script Web app URL. Don't have one yet? It's a 5-minute one-time setup — see backend/DEPLOY.md.</div>
+      <div class="hint">Why the Web app URL and not the Sheet's address: this app has no Google sign-in, so it can reach your Sheet only through the Apps Script web app you deployed. Find that URL in the Sheet under Extensions → Apps Script → Deploy → Manage deployments.</div>
+      <div class="hint">Is it secure? The Sheet itself stays private to your Google account. The Web app URL works like a password: anyone who has it can read and change your list, so keep it out of shared places. A shared token adds a second password that the script checks on every call.</div>
       <label class="fld">Web app URL
         <input type="url" id="ob_sheet_url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
       </label>
@@ -814,7 +917,7 @@
 <script>
 "use strict";
 
-const APP_VERSION = "1.43.0";   // kept in sync with the VERSION file by release.sh
+const APP_VERSION = "1.44.0";   // kept in sync with the VERSION file by release.sh
 
 /* =========================================================================
    Keep In Touch — renderer (v1.43.0: a per-project "daily reminder email" checkbox in Settings, kept by the Apps Script backend; v1.42.1: a Sheet load caches the merged list before it moves the synced baseline, and a load cut short by a project switch changes nothing)
@@ -893,6 +996,19 @@ function registerProject(name) {
   if (getTombstones().includes(name)) return;   // don't resurrect a removed project
   const reg = getRegistry();
   if (!reg.includes(name)) { reg.push(name); reg.sort(); localStorage.setItem(REGISTRY_KEY, JSON.stringify(reg)); }
+}
+// Removes a name from this browser's project list with no tombstone, so a project created later under
+// the same name is listed again.
+function dropFromProjectList(name) {
+  localStorage.setItem(REGISTRY_KEY, JSON.stringify(getRegistry().filter(n => n !== name)));
+}
+// True when this browser holds people for the project and has never saved it to a Sheet (no synced copy).
+function hasPeopleNeverSaved(name) {
+  if (localStorage.getItem("keepInTouch.synced." + name) !== null) return false;
+  try {
+    const st = JSON.parse(localStorage.getItem("keepInTouch.project." + name));
+    return !!(st && st.items && Object.keys(st.items).length);
+  } catch (e) { return false; }
 }
 function unregisterProject(name) {
   localStorage.setItem(REGISTRY_KEY, JSON.stringify(getRegistry().filter(n => n !== name)));
@@ -1315,7 +1431,7 @@ async function loadFromSheet(cfg, gen = projectGen) {
 }
 let sheetSaveTimer = null;
 let sheetSavePromise = null;   // in-flight POST, so loadFromSheet can serialize against it
-// Prepare state for POST. History entries are kept as {date, note?} objects so a
+// Prepare state for POST. History entries are kept as {date, note?, ch?} objects so a
 // v1.20+ backend persists notes (in its notes column); an OLDER backend safely
 // extracts just the date via histDateOf and ignores the note. Either way we
 // guarantee every entry is {date:"YYYY-MM-DD"} with a valid date (drops any
@@ -1442,9 +1558,12 @@ function isRealDate(s) {
   const dt = new Date(s + "T00:00:00");
   return !isNaN(dt.getTime()) && dt.getFullYear() === y && dt.getMonth() + 1 === m && dt.getDate() === d;
 }
-// Normalize a history array to deduped, sorted {date, note?} entries. Pass an
+// Normalize a history array to deduped, sorted {date, note?, ch?} entries. Pass an
 // optional `stats` object to learn whether any INVALID (non-date) token was
 // dropped — that signals real corruption (vs. a benign same-date dedup).
+// ch is the #8 channel tag (a CHANNELS key), kept by the note's rule: when the same date
+// appears twice, the later non-empty value wins (in unionStates, the Sheet's); a value that
+// is not a CHANNELS key is dropped.
 function normalizeHistory(arr, stats) {
   if (!Array.isArray(arr)) return [];
   const byDate = new Map();
@@ -1454,9 +1573,14 @@ function normalizeHistory(arr, stats) {
     // like "[object" / "Object]," (v1.11 Sheet bug), AND impossible dates (2026-13-45).
     if (!isRealDate(date)) { if (stats) stats.droppedInvalid = true; continue; }
     const note = (el && typeof el === "object" && el.note) ? String(el.note) : "";
+    const ch = (el && typeof el === "object" && CHANNELS.some(c => c.key === el.ch)) ? el.ch : "";
     const prev = byDate.get(date);
     const keepNote = note || (prev && prev.note) || "";
-    byDate.set(date, keepNote ? { date, note: keepNote } : { date });
+    const keepCh = ch || (prev && prev.ch) || "";
+    const entry = { date };
+    if (keepNote) entry.note = keepNote;
+    if (keepCh) entry.ch = keepCh;
+    byDate.set(date, entry);
   }
   return [...byDate.values()].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
@@ -1900,6 +2024,20 @@ function finishOnboarding() {
   closeModal("onboardModal");
   render(); updateProjectBar();
 }
+// "" when url can be a Sheet backend Web app URL, else what to tell the person. A Sheet's own address cannot be
+// turned into its Web app URL: the /exec id belongs to the Apps Script deployment, not to the Sheet, and this page
+// has no Google sign-in to look the deployment up.
+function sheetUrlProblem(url) {
+  let u;
+  try { u = new URL(url); } catch (e) { return "That is not a web address. Paste the Web app URL that ends in /exec."; }
+  if (/(^|\.)docs\.google\.com$/.test(u.hostname) && u.pathname.startsWith("/spreadsheets/"))
+    return "That is the Sheet's own address. This app needs the Web app URL that ends in /exec: in the Sheet, open " +
+           "Extensions → Apps Script → Deploy → Manage deployments, and copy the Web app URL.";
+  if (u.hostname === "script.google.com" && !/\/exec\/?$/.test(u.pathname))
+    return "That Apps Script address does not end in /exec. Copy the Web app URL from Extensions → Apps Script → " +
+           "Deploy → Manage deployments.";
+  return "";
+}
 // Connect a Sheet backend. Throws on failure; caller owns hideLoader/alert.
 // MERGES the data already in the app with whatever the Sheet holds and pushes
 // the union UP — so connecting for the first time SAVES your existing list to
@@ -1937,13 +2075,14 @@ async function connectSheet(url, token) {
 async function discoverSheetProjects(cfg) {
   const found = new Set();
   let readOk = false;   // did at least one remote read actually succeed?
+  let tabs = null;      // the Sheet's project tab names, when this backend can list them
   // (1) newer-backend tab enumeration
   try {
     const u = new URL(cfg.url);
     u.searchParams.set("action", "projects");
     if (cfg.token) u.searchParams.set("token", cfg.token);
     const data = await fetchSheetJson(u.toString());
-    if (Array.isArray(data.projects)) { data.projects.forEach(n => found.add(normProject(n))); readOk = true; }
+    if (Array.isArray(data.projects)) { tabs = new Set(data.projects.map(normProject)); tabs.forEach(n => found.add(n)); readOk = true; }
   } catch (e) { /* old backend / offline — fall through to the registry tab */ }
   // (2) registry-tab sync (redeploy-free)
   try {
@@ -1955,10 +2094,17 @@ async function discoverSheetProjects(cfg) {
   getRegistry().forEach(n => found.add(n));
   found.delete(normProject(REGISTRY_TAB));           // never list the registry itself
   found.delete("default");                            // default is implicit everywhere
+  // A project with no tab in the Sheet was deleted there: drop it from this browser's list and from the
+  // registry written back below, so other devices stop adding it again. The open project stays, and so
+  // does a project whose people in this browser were never saved to a Sheet. The cached copy is kept.
+  if (tabs) for (const n of [...found]) {
+    if (!tabs.has(n) && n !== PROJECT && !hasPeopleNeverSaved(n)) { found.delete(n); dropFromProjectList(n); }
+  }
   for (const n of found) registerProject(n);
   // Publish the union back up ONLY if a read succeeded — otherwise an offline /
   // auth-failed read would clobber the shared registry tab with a poorer local set.
-  if (!readOk || !found.size) return;
+  // With the Sheet's tab list in hand an empty list is the truth, so it is written too.
+  if (!readOk || (!found.size && !tabs)) return;
   try {
     const items = {};
     [...found].forEach(n => { items[n] = { id: n, name: n, cadenceDays: 30, history: [], archived: false }; });
@@ -1970,6 +2116,8 @@ async function onboardConnectSheet() {
   const url = document.getElementById("ob_sheet_url").value.trim();
   const token = document.getElementById("ob_sheet_token").value.trim();
   if (!url) { alert("Paste the Web app URL first."); return; }
+  const problem = sheetUrlProblem(url);
+  if (problem) { alert(problem); return; }
   try { await connectSheet(url, token); hideLoader(); finishOnboarding(); }
   catch (e) { hideLoader(); alert("Could not connect: " + e.message); }
 }
@@ -2010,7 +2158,7 @@ function applyTheme(t) {
   localStorage.setItem("keepInTouch.theme", t);  // UI pref, not user data
   // Keep the OS status-bar color in sync with the in-app theme (single source of truth).
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.setAttribute("content", t === "dark" ? "#0f1419" : "#2f6df0");
+  if (tc) tc.setAttribute("content", t === "dark" ? "#13120f" : "#2f6df0");
 }
 document.getElementById("themeBtn").onclick = () => {
   const cur = document.documentElement.getAttribute("data-theme");
@@ -2099,7 +2247,7 @@ function todayISO() {
 function parseISO(s) { return s ? new Date(s + "T00:00:00") : null; }
 function daysBetween(a, b) { return Math.round((b - a) / MS_DAY); }
 
-// history entries are {date, note?} (normalized on ingest). lastMet returns the
+// history entries are {date, note?, ch?} (normalized on ingest). lastMet returns the
 // latest date STRING so nextDue/daysUntilDue/statusOf stay unchanged.
 const byDateAsc = (a, b) => histDate(a) < histDate(b) ? -1 : histDate(a) > histDate(b) ? 1 : 0;
 function lastMet(item) {
@@ -3409,6 +3557,8 @@ document.getElementById("s_sheet_connect").onclick = async () => {
   const url = document.getElementById("s_sheet_url").value.trim();
   const token = document.getElementById("s_sheet_token").value.trim();
   if (!url) { alert("Paste the Web app URL first."); return; }
+  const problem = sheetUrlProblem(url);
+  if (problem) { alert(problem); return; }
   try {
     closeModal("settingsModal");                 // close the panel as soon as we start
     await connectSheet(url, token); hideLoader();

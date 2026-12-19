@@ -90,7 +90,7 @@ Sheet already carries) and idempotent. <code>mergeState</code> sanitizes the new
 was the delicate part: a round-trip regression test proves the dirty-set is empty after a
 POST→read-back (no perpetual-dirty), and the full harness stays green at 111/111. Net effect:
 opening the app on a new device now shows all 13 features from the Sheet alone — no per-device
-setup — and existing data (e.g. <code>ppl-tier01</code>) upgrades its phone/email/talking points to sync
+setup — and existing data (an existing project, for example) upgrades its phone/email/talking points to sync
 automatically on next load.</p>
 <h2>v1.41.1 — 2026-06-07</h2>
 <p><strong>Backend manifest fix (email F9).</strong> Running <code>installDailyReminder</code> failed with

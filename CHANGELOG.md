@@ -2,6 +2,25 @@
 
 All notable changes to Keep In Touch. Versions are git tags in this repo; each is frozen under `releases/vN/`.
 
+## v1.44.0 — 2026-12-19
+
+**A new look in light and dark mode, channel tags that stay on a meeting after a project loads, and Google Sheet settings that say why they need the Web app URL.**
+
+- **The new look:** warm paper-and-ink colours, the person's name in a serif face, and one filled button on each card (✔ Met today). On phones, the five views sit in one row and dialogs open as bottom sheets.
+- **Readable in both themes:** every text colour reaches 4.5:1 contrast against its background, no text is smaller than 13px, and at 320px wide no part of the page scrolls sideways.
+- **Hidden parts stay hidden:** the empty "on this day" box in Garden view, the two storage choices after "Sync with a Google Sheet", and the "Custom — every (days)" field unless Custom is chosen in "Meet every".
+- **Channel tags survive a load:** a meeting's channel tag (☎️ call, ☕ coffee, 💬 text, 📹 video or 🤝 in person) stored in the Google Sheet shows on the person's card and in History after the app loads the project, and every save sends it back to the Sheet. Up to 1.43.1 the app dropped the tags when it loaded a project.
+- **The Google Sheet settings explain the Web app URL:** they refuse a docs.google.com/spreadsheets address, an Apps Script address that does not end in /exec, and text that is not a web address, and say what to paste instead. Two lines under the token field say why the app needs the Web app URL and whether that is secure: the Sheet stays private, the Web app URL works like a password, and the shared token adds a second one.
+- The service-worker cache name is `kit-shell-1.44.0`, so installed copies fetch the new page.
+
+## v1.43.1 — 2026-12-02
+
+**The project list drops a project whose Sheet tab is gone, so a deleted tab leaves every device's project switcher.**
+
+- When the backend can list the Sheet's tabs, discovery drops a listed project that has no tab. It keeps the open project, and any project whose people in this browser were never saved to a Sheet.
+- The project registry written back after discovery no longer names a dropped project. Each browser keeps its cached copy of a dropped project.
+- The service-worker cache name is `kit-shell-1.43.1`, so installed copies fetch the new page.
+
 ## v1.43.0 — 2026-12-02
 
 **Each project has its own daily reminder email setting, which a checkbox in the app's Settings panel shows and changes. The email is off until someone turns it on.**
@@ -39,7 +58,7 @@ Sheet already carries) and idempotent. `mergeState` sanitizes the new fields on 
 was the delicate part: a round-trip regression test proves the dirty-set is empty after a
 POST→read-back (no perpetual-dirty), and the full harness stays green at 111/111. Net effect:
 opening the app on a new device now shows all 13 features from the Sheet alone — no per-device
-setup — and existing data (e.g. `ppl-tier01`) upgrades its phone/email/talking points to sync
+setup — and existing data (an existing project, for example) upgrades its phone/email/talking points to sync
 automatically on next load.
 
 ## v1.41.1 — 2026-06-07
